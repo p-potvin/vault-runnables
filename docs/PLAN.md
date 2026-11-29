@@ -67,9 +67,16 @@ output for the console, which conhost would swallow.
 - **Categories (operator):** Catalog, Servers, PrivadoVPN, Stats, Agent Ledger, Tech Oracle, Media, System, plus
   the untouched HealthLedger, tubevision, Prom-King QA, AutoBackup; VaultWares and Root are empty.
 
-**Hand-over still open:** the imported servers (gateway, raggae-read, Health Ledger, VaultMusic, ...) still run
-from processes their old Windows tasks started, so the app shows them idle and cannot stop them. They come under the
-runner at the next logon, or now by ending those processes and pressing Run now on each (operator's call).
+**Hand-over, done Sun 29 Nov 2026 02:40 (operator's go):** the 16 servers still running from their old Windows
+tasks (6 Health Ledger, gateway, raggae-read, Files Index, Miniville Observer, Nemo Speech, VaultMusic,
+VaultStreamingWeb, Model Pollers, Input Tracker, Tube Lab) had their whole trees ended and were started from the
+runner; gateway / panel / raggae-read answered 200, one copy of each. Not started (nothing was running): Panopticam
+Vision, Tube Lab Pull Previews / Spliced, Run Spool Drain, and the login one-shots (Kill Claude Cowork,
+PowershellScope).
+
+**Disabled to match Windows** (the import does not record a task's earlier state; inferred from last run times and
+STATE): Catalog Sync OpenLibrary, Catalog Browse Indexes, PK Wallpaper Sync, TechOracle-LocalTick, Start tailscale.
+To do: the importer should copy a disabled task's state into `enabled`.
 
 ### Next (in order)
 
