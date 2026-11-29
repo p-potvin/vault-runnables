@@ -37,6 +37,13 @@ export class Supervisor {
 
   isRunning(id: number): boolean { return this.live.has(id); }
 
+  /** After an edit: a crash-loop hold and a pending restart are cleared (the new settings decide). */
+  reset(id: number): void {
+    this.clearRestart(id);
+    this.blocked.delete(id);
+    this.crashes.delete(id);
+  }
+
   /** Disable = stop the current run (if any) and hold every trigger; enable = triggers fire again. */
   async setEnabled(id: number, enabled: boolean): Promise<void> {
     this.store.setEnabled(id, enabled);
@@ -178,8 +185,9 @@ export class Supervisor {
         message: `${r.name} ${outcome === "timeout" ? "timed out" : "failed"}` });
       return;
     }
-    if (r.kind !== "server" || outcome === "killed" || !r.enabled) return;
-    // a server that ended by itself (crash or clean exit) comes back, unless it is crash-looping
+    // a server that crashed comes back, unless it is crash-looping. A clean exit (code 0) means it chose to stop
+    // (e.g. a puller whose downloader finished, Sun 29 Nov 2026): not restarted.
+    if (r.kind !== "server" || outcome !== "crashed" || !r.enabled) return;
     const t = Date.now();
     const list = (this.crashes.get(id) ?? []).filter((x) => t - x < r.crash_window_s * 1000);
     list.push(t);

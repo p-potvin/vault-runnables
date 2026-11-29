@@ -7,16 +7,21 @@ import { join } from "node:path";
 
 import { startApi } from "./api";
 import { now, Store } from "./db";
-import { DB_PATH, ensureDirs, HOST, PORT, ROOT, token } from "./paths";
+import { DB_PATH, ensureDirs, HOST, PORT, ROOT, stageHelper, token } from "./paths";
 import { startSampler } from "./sampler";
 import { startScheduler } from "./scheduler";
 import { Supervisor } from "./supervisor";
 
 async function main() {
   ensureDirs();
+  stageHelper();
   const store = new Store(DB_PATH);
+  // servers to bring back: those running when the runner last stopped cleanly, and those whose run it left open
+  // (it crashed). Without this, a runner restart in the same session would leave every server down.
   const orphans = store.closeOrphans();
-  if (orphans) store.event("runner", `${orphans} run(s) were still marked running from before: closed as killed`);
+  if (orphans.length) store.event("runner", `${orphans.length} run(s) were still marked running from before: closed as killed`);
+  const resume = new Set<number>([...orphans, ...JSON.parse(store.meta("servers_at_shutdown") ?? "[]")]);
+  store.meta("servers_at_shutdown", "[]");
   store.event("runner", `runner started (pid ${process.pid})`);
   const previousStart = store.meta("runner_started_at");
   store.meta("runner_started_at", now());
@@ -48,6 +53,16 @@ async function main() {
     }
   }
 
+  const resumed: string[] = [];
+  for (const id of resume) {
+    const r = store.runnable(id);
+    if (r && r.kind === "server" && r.enabled && !r.archived && !sup.isRunning(id)) {
+      resumed.push(r.name);
+      void sup.start(id, "runner restart");
+    }
+  }
+  if (resumed.length) store.event("runner", `servers brought back after the runner restart: ${resumed.join(", ")}`);
+
   // the tray app, unless it is already open (single-instance lock in the app) or the runner was started by hand
   if (process.argv.includes("--with-app")) {
     const electron = join(ROOT, "node_modules", "electron", "dist", "electron.exe");
@@ -66,6 +81,8 @@ async function main() {
     if (closing) return;
     closing = true;
     store.event("runner", `runner stopping: ${why}`);
+    const servers = [...sup.live.keys()].filter((id) => store.runnable(id)?.kind === "server");
+    store.meta("servers_at_shutdown", JSON.stringify(servers));
     await sup.stopAll();
     process.exit(0);
   }

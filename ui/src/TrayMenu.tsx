@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { IconBarChart, IconClose, IconExternalLink, IconPlus } from "@vwsq/react";
 
 import { bridge, Runnable } from "./api";
+import { Mark } from "./components/Logo";
 
 export function TrayMenu() {
   const [state, setState] = useState<Runnable[]>([]);
@@ -21,7 +22,7 @@ export function TrayMenu() {
   return (
     <div className="tray">
       <div className={`tray__head ${failed ? "tray__head--alert" : ""}`}>
-        {up ? <>{running} running{failed ? ` · ${failed} failed` : ""}</> : "runner not reachable"}
+        <Mark size={16} />{up ? <>{running} running{failed ? ` · ${failed} failed` : ""}</> : "runner not reachable"}
       </div>
       <button className="tray__item" onClick={() => bridge.menu("open")}><IconExternalLink size={14} />Open<kbd>Ctrl Alt L</kbd></button>
       <div className="tray__sep" />

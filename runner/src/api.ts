@@ -103,6 +103,7 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
       const v = validate(b);
       if (store.runnables(true).some((r) => r.id !== id && r.name.toLowerCase() === v.name.toLowerCase())) throw new HttpError(409, "that name exists");
       store.saveRunnable(v, id);
+      sup.reset(id);
       if (b.triggers) { store.setTriggers(id, triggerInput(b.triggers)); refreshNext(store, id); }
       bus.state();
       return { id };

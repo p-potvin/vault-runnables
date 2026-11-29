@@ -43,7 +43,7 @@ function openMain(tab?: string) {
   if (!win || win.isDestroyed()) {
     win = new BrowserWindow({
       width: 1400, height: 900, show: false, frame: false, backgroundColor: "#EDECE8", title: "Runnables",
-      icon: iconImage(), webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
+      icon: ICONS.app, webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
     });
     load(win, tab ? `/${tab}` : "");
     win.once("ready-to-show", () => { win!.maximize(); win!.show(); });
@@ -89,12 +89,16 @@ function openMenu() {
   menu.focus();
 }
 
-// a small generated icon (iris square, coral dot when something failed): no binary asset to ship
+// the app's mark (assets/icon.svg, rasterised by assets/make_icons.py): the tray uses tray.ico (tray-alert.ico when a
+// failure has not been seen yet), the window and taskbar icon.ico. Windows picks the size it needs from the .ico.
+const ASSETS = join(__dirname, "..", "..", "assets");
+const ICONS = {
+  app: nativeImage.createFromPath(join(ASSETS, "icon.ico")),
+  tray: nativeImage.createFromPath(join(ASSETS, "tray.ico")),
+  trayAlert: nativeImage.createFromPath(join(ASSETS, "tray-alert.ico")),
+};
 function iconImage(alert = false): Electron.NativeImage {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-    <rect x="3" y="3" width="26" height="26" rx="4" fill="#6E7BF2"/><path d="M11 9l12 7-12 7z" fill="#EDECE8"/>
-    ${alert ? '<circle cx="25" cy="7" r="6" fill="#F45D6B" stroke="#EDECE8" stroke-width="2"/>' : ""}</svg>`;
-  return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+  return alert ? ICONS.trayAlert : ICONS.tray;
 }
 
 function summary(): string {
@@ -154,7 +158,7 @@ function onAlert(a: { runnableId: number; name: string; kind: string; message: s
   updateTray();
   if (Notification.isSupported()) {
     const n = new Notification({ title: a.kind === "crash-loop" ? "Runnable stopped restarting" : "Runnable needs attention",
-      body: a.message, icon: iconImage(true) });
+      body: a.message, icon: ICONS.app });
     n.on("click", () => { openMain(); win?.webContents.send("select", a.runnableId); });
     n.show();
   }

@@ -8,6 +8,7 @@ import { IconBarChart, IconCalendar, IconClose, IconHistory, IconList, IconMaxim
 import { Action, api, bridge, Runnable } from "./api";
 import { ConsolePanel } from "./components/ConsolePanel";
 import { ImportDialog } from "./components/ImportDialog";
+import { Wordmark } from "./components/Logo";
 import { MoveDialog } from "./components/MoveDialog";
 import { RunnableModal } from "./components/RunnableModal";
 import { Ports } from "./pages/Ports";
@@ -94,7 +95,7 @@ export function App() {
   return (
     <div className="rn-app">
       <header className="rn-titlebar">
-        <span className="rn-titlebar__mark">runnables</span>
+        <Wordmark />
         <nav className="rn-tabs" role="tablist">
           {TABS.map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} className={`rn-tab ${tab === t.id ? "rn-tab--active" : ""}`}
