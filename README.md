@@ -30,6 +30,12 @@ Windows scheduled tasks (the imported ones are disabled in Windows, never delete
 Three terminals, one command each (the runner and Vite stay in the foreground). Rebuild the part you changed
 (`npm run build:runner` / `npm run build:app`) and restart it; the UI reloads by itself under Vite.
 
+- **Terminals 1 and 3 must be elevated PowerShells.** The token in `%ProgramData%\VaultWares\runnables\token` is
+  readable by Administrators and SYSTEM only, and `RUNNABLES_DATA` does not move it: a non-elevated runner cannot
+  read it and exits, and a non-elevated app sends an empty token and gets 401s.
+- **Quit the installed tray app first** (tray menu, Close). The app holds a single-instance lock: a second copy
+  quits at start and the installed one opens its own window, with its own port and URL, not terminal 3's.
+
 ```powershell
 # terminal 1: the runner, on a scratch store and port
 npm run build:runner; $env:RUNNABLES_DATA = "$env:TEMP\runnables-dev"; $env:RUNNABLES_PORT = 8769; npm run runner
