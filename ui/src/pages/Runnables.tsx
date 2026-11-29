@@ -112,7 +112,12 @@ export function Runnables({ state, selected, onSelect, onCommand, onImport, up }
               <IconChevronRight size={14} className={`rn-chevron ${open ? "rn-chevron--open" : ""}`} />
               <span className="rn-group__name">{cat}</span>
               <span className="rn-group__count">{rows.length}</span>
-              <span className="rn-group__meta">{running ? `${running} running` : ""}{bad ? `${running ? " · " : ""}${bad} need attention` : ""}</span>
+              {/* visible open or collapsed: what needs attention (failed, crashed, timed out, held) and what runs */}
+              {bad > 0 && <span className="rn-state rn-state--alert rn-group__alert"
+                title={rows.filter((r) => r.enabled && ["alert", "warning"].includes(statusSignal(r).signal))
+                  .map((r) => `${r.name}: ${statusSignal(r).label}`).join("\n")}>
+                <Led signal="alert" />{bad} need{bad === 1 ? "s" : ""} attention</span>}
+              <span className="rn-group__meta">{running ? <><Led signal="online" live />{running} running</> : ""}</span>
             </button>
             {open && rows.map((r) => <Row key={r.id} r={r} selected={selected === r.id} onSelect={onSelect}
               onCommand={onCommand} onMenu={openMenu} />)}

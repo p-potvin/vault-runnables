@@ -233,10 +233,12 @@ export class Store {
       .run(now(), outcome, exitCode, logBytes, s?.cpu ?? null, s?.mem ?? null, note ?? null, runId);
   }
 
-  // runs the runner did not see end (it was stopped or crashed): their processes died with it
-  closeOrphans(): number {
-    return Number(this.db.prepare(`UPDATE runs SET outcome = 'killed', ended_at = coalesce(ended_at, ?),
-      note = 'runner stopped while it ran' WHERE outcome = 'running'`).run(now()).changes);
+  // runs the runner did not see end (it was stopped or crashed): their processes died with it. Returns their runnables.
+  closeOrphans(): number[] {
+    const ids = (this.db.prepare("SELECT DISTINCT runnable_id FROM runs WHERE outcome = 'running'").all() as any[]).map((r) => r.runnable_id as number);
+    this.db.prepare(`UPDATE runs SET outcome = 'killed', ended_at = coalesce(ended_at, ?),
+      note = 'runner stopped while it ran' WHERE outcome = 'running'`).run(now());
+    return ids;
   }
 
   run(id: number): Run | null {

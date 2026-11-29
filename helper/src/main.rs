@@ -64,7 +64,10 @@ fn run(args: &[String]) -> ! {
         }
         // the helper first: everything it starts from now on is born inside the job
         if AssignProcessToJobObject(job, GetCurrentProcess()) == 0 {
-            die("AssignProcessToJobObject failed (is the helper already in a job that forbids nesting?)");
+            // started from inside a job that forbids nesting (some shells and sandboxes): run anyway, say so.
+            // Under Task Scheduler this does not happen. Stop then ends only the direct child.
+            eprintln!("runnables-spawn: warning: could not create the job object (the runner runs inside a job that \
+                       forbids nesting); Stop will end only the direct process, not its children");
         }
         // the job handle is deliberately never closed: it closes when this process ends, which kills the tree
 

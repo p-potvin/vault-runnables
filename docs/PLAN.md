@@ -78,6 +78,22 @@ PowershellScope).
 STATE): Catalog Sync OpenLibrary, Catalog Browse Indexes, PK Wallpaper Sync, TechOracle-LocalTick, Start tailscale.
 To do: the importer should copy a disabled task's state into `enabled`.
 
+### v0.3.0 (Sun 29 Nov 2026)
+
+- **Servers restart only after a crash.** A clean exit (code 0) means the program chose to stop. The two Tube Lab
+  pullers loop while OVH's downloader runs and exit 0 once it stops; imported as servers, they were restarted every
+  30 s until the crash-loop guard held them. They are jobs now. Saving a runnable clears a crash-loop hold.
+- **Servers come back after a runner restart:** the runner records the servers running when it stops (and treats
+  runs left open by a crash the same way) and starts them again, so an update no longer leaves them down while the
+  once-per-session login guard holds.
+- **Staged helper:** runs use `G:\Catalogs\runnables\bin\runnables-spawn-<size>-<mtime>.exe`; every live run holds its
+  helper open, so the build output could not be rebuilt while servers ran. If the helper cannot create its job
+  object (started from inside a job that forbids nesting) it now runs anyway and says so in the log.
+- **Category alert:** a red pill on the category header ("2 need attention", names in its tooltip), visible open or
+  collapsed; a live dot for what runs.
+- **Logo:** `assets/icon.svg` (a run beside a list of runs, iris on bone), rasterised by `assets/make_icons.py` into
+  `icon.ico` (window, taskbar), `tray.ico` and `tray-alert.ico`; wordmark (mark + "runnables") in the title bar.
+
 ### Next (in order)
 
 1. **Install:** `scripts\Register-Runnables.ps1 -Start` (elevated), then the import checklist. Not done in the
