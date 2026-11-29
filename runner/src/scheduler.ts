@@ -24,6 +24,11 @@ export function startScheduler(store: Store, sup: Supervisor): NodeJS.Timeout {
       }
       const due = new Date(trig.next_at);
       if (due > t) continue;
+      if (!r.enabled) {                 // disabled: the schedule moves on without firing (no "missed" when re-enabled)
+        const n = nextFire(trig, t);
+        store.setNext(trig.id, n ? n.toISOString() : null);
+        continue;
+      }
       if (t.getTime() - due.getTime() > LATE_MS) {
         const msg = `${r.name}: the start of ${due.toLocaleString()} was missed (runner not running); run now`;
         store.event("missed", msg, r.id);

@@ -2,6 +2,7 @@
 // one Windows task \VaultWares\Runnables (scripts\Register-Runnables.ps1); the tray app is only a client.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import os from "node:os";
 import { join } from "node:path";
 
 import { startApi } from "./api";
@@ -17,7 +18,12 @@ async function main() {
   const orphans = store.closeOrphans();
   if (orphans) store.event("runner", `${orphans} run(s) were still marked running from before: closed as killed`);
   store.event("runner", `runner started (pid ${process.pid})`);
+  const previousStart = store.meta("runner_started_at");
   store.meta("runner_started_at", now());
+  // "on login" means once per Windows session: a runner restarted later in the same session (an update, a crash)
+  // must not start a second copy of every server that is already up.
+  const bootedAt = Date.now() - os.uptime() * 1000;
+  const loginAlreadyFired = previousStart !== null && new Date(previousStart).getTime() > bootedAt;
 
   const sup = new Supervisor(store);
   const api = startApi(store, sup, token(), HOST, PORT);
@@ -29,9 +35,16 @@ async function main() {
   startSampler(store, sup);
 
   // "on login": the runner itself starts at logon, so its login triggers fire once now
-  if (!process.argv.includes("--no-login-triggers")) {
+  if (loginAlreadyFired) {
+    store.event("runner", "on-login triggers not fired: the runner already started once in this Windows session");
+  } else if (!process.argv.includes("--no-login-triggers")) {
+    const fired = new Set<number>();
     for (const t of store.triggers()) {
-      if (t.type === "login" && t.enabled && !store.runnable(t.runnable_id)?.archived) void sup.start(t.runnable_id, "login");
+      const r = store.runnable(t.runnable_id);
+      if (t.type === "login" && t.enabled && r && !r.archived && r.enabled && !fired.has(r.id)) {
+        fired.add(r.id);                                   // two login triggers on one runnable start it once
+        void sup.start(t.runnable_id, "login");
+      }
     }
   }
 

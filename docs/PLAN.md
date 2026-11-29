@@ -50,6 +50,27 @@ output for the console, which conhost would swallow.
 | app | tray icon (red badge on failures), styled tray menu window, Ctrl+Alt+L, maximized window, notifications, API proxy (the page never sees the token) | window snapshots |
 | ui | the five tabs, accordions, two-line rows, modal (triggers, dependencies, env vars, live port check), console, import checklist | window snapshots; import list read from the real Task Scheduler (nothing imported) |
 
+### v0.2.0 (Sun 29 Nov 2026, after the operator installed it and ran the import)
+
+- **Disable / enable** (`runnables.enabled`): a disabled runnable keeps its triggers but they do not fire (the
+  schedule moves on, no "missed" on re-enable); restarts and dependencies skip it; Run now still works. Disabling
+  stops the current run.
+- **Row actions:** Run now, then a Stop button that disables (Enable when disabled), Schedule, More. Right-click (or
+  the More button, or the context-menu key) opens every action: Run now, Stop this run, Restart, Disable / Enable,
+  Schedule, Edit, Move to category, Archive, Delete (confirmed; removes history and stats, log files stay).
+- **Run state as a pill** tinted by its signal; disabled rows dimmed. Expand all / Collapse all (the open / closed
+  state of each category is remembered).
+- **On login = once per Windows session:** a runner restarted later in the session no longer starts a second copy of
+  every server. Found on the first update: the imported servers were still running from their old Windows tasks.
+- **Importer:** `Out-File -Append` inside a `-Command` was read as PowerShell's `-File` (Media Sync and Media Watch
+  came in as `-Append`); a `-Command` is now kept as a command. Both repaired in the live store.
+- **Categories (operator):** Catalog, Servers, PrivadoVPN, Stats, Agent Ledger, Tech Oracle, Media, System, plus
+  the untouched HealthLedger, tubevision, Prom-King QA, AutoBackup; VaultWares and Root are empty.
+
+**Hand-over still open:** the imported servers (gateway, raggae-read, Health Ledger, VaultMusic, ...) still run
+from processes their old Windows tasks started, so the app shows them idle and cannot stop them. They come under the
+runner at the next logon, or now by ending those processes and pressing Run now on each (operator's call).
+
 ### Next (in order)
 
 1. **Install:** `scripts\Register-Runnables.ps1 -Start` (elevated), then the import checklist. Not done in the

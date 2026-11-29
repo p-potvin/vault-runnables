@@ -18,7 +18,7 @@ export interface Runnable {
   id: number; name: string; description: string; project: string; category: string; kind: Kind; script: string;
   args: string; cwd: string; port: number | null; env: Record<string, string>; depends_on: number[];
   restart_delay_s: number; crash_limit: number; crash_window_s: number; timeout_s: number | null; notify: boolean;
-  source: string | null;
+  source: string | null; enabled: boolean;
   status: Status; live: { runId: number; started: number; job: string } | null; last_run: Run | null;
   triggers: Trigger[]; next_at: string | null; port_listening: boolean | null;
 }
@@ -53,7 +53,10 @@ export const api = {
   get: <T = any>(p: string): Promise<T> => bridge.api("GET", p),
   post: <T = any>(p: string, b?: unknown): Promise<T> => bridge.api("POST", p, b ?? {}),
   put: <T = any>(p: string, b?: unknown): Promise<T> => bridge.api("PUT", p, b ?? {}),
+  del: <T = any>(p: string): Promise<T> => bridge.api("DELETE", p),
 };
+
+export type Action = "start" | "stop" | "restart" | "enable" | "disable";
 
 // --- formatting ---
 

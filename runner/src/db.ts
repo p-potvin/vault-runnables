@@ -27,6 +27,7 @@ export interface Runnable {
   timeout_s: number | null;    // jobs: kill after this long
   notify: boolean;             // Windows notification on failure
   archived: boolean;
+  enabled: boolean;            // disabled: triggers do not fire (Run now still works)
   source: string | null;       // where it was imported from (a Windows task path), if anywhere
   created_at: string;
   updated_at: string;
@@ -98,13 +99,40 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
     this.db.exec(SCHEMA);
+    // v0.2: a runnable can be disabled (its triggers stay, they just do not fire)
+    const cols = (this.db.prepare("PRAGMA table_info(runnables)").all() as any[]).map((c) => c.name);
+    if (!cols.includes("enabled")) this.db.exec("ALTER TABLE runnables ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1");
   }
 
   // --- runnables ---
 
   private toRunnable(r: any): Runnable {
     return { ...r, env: JSON.parse(r.env || "{}"), depends_on: JSON.parse(r.depends_on || "[]"), notify: !!r.notify,
-      archived: !!r.archived };
+      archived: !!r.archived, enabled: r.enabled === undefined ? true : !!r.enabled };
+  }
+
+  setEnabled(id: number, enabled: boolean): void {
+    this.db.prepare("UPDATE runnables SET enabled = ?, updated_at = ? WHERE id = ?").run(enabled ? 1 : 0, now(), id);
+  }
+
+  setCategory(id: number, category: string): void {
+    this.db.prepare("UPDATE runnables SET category = ?, updated_at = ? WHERE id = ?").run(category.trim() || "General", now(), id);
+  }
+
+  /** Permanent: the runnable, its triggers, runs, samples and events. Its log files stay on disk. */
+  deleteRunnable(id: number): void {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM samples WHERE run_id IN (SELECT id FROM runs WHERE runnable_id = ?)").run(id);
+      this.db.prepare("DELETE FROM runs WHERE runnable_id = ?").run(id);
+      this.db.prepare("DELETE FROM triggers WHERE runnable_id = ?").run(id);
+      this.db.prepare("DELETE FROM events WHERE runnable_id = ?").run(id);
+      this.db.prepare("DELETE FROM runnables WHERE id = ?").run(id);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
 
   runnables(includeArchived = false): Runnable[] {

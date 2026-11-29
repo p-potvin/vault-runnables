@@ -1,6 +1,6 @@
 {
   "name": "vault-runnables",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "VaultWares runnables: scripts, servers and jobs on this PC, started, stopped, scheduled and logged from a tray app.",
   "main": "dist/app/main.js",

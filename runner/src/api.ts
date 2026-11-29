@@ -121,6 +121,36 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
       bus.state();
       return { id };
     }],
+    ["POST", /^\/api\/runnables\/(\d+)\/enabled$/, async (m, _q, b) => {
+      const id = Number(m[1]);
+      if (!store.runnable(id)) throw new HttpError(404, "no such runnable");
+      await sup.setEnabled(id, b.enabled !== false);
+      store.event(b.enabled !== false ? "enabled" : "disabled", `${store.runnable(id)!.name} ${b.enabled !== false ? "enabled" : "disabled"}`, id);
+      bus.state();
+      return { id, enabled: b.enabled !== false };
+    }],
+    ["DELETE", /^\/api\/runnables\/(\d+)$/, async (m) => {
+      const id = Number(m[1]);
+      const r = store.runnable(id);
+      if (!r) throw new HttpError(404, "no such runnable");
+      await sup.stop(id);
+      for (const other of store.runnables(true)) {           // nothing may keep depending on it
+        if (other.depends_on.includes(id)) store.saveRunnable({ ...other, depends_on: other.depends_on.filter((x) => x !== id) }, other.id);
+      }
+      store.deleteRunnable(id);
+      store.event("deleted", `${r.name} deleted (its log files stay on disk)`);
+      bus.state();
+      return { id, deleted: true };
+    }],
+    ["POST", /^\/api\/runnables\/bulk$/, async (_m, _q, b) => {
+      const ids: number[] = (b.ids ?? []).map(Number).filter((x: number) => store.runnable(x));
+      for (const id of ids) {
+        if (typeof b.category === "string") store.setCategory(id, b.category);
+        if (typeof b.enabled === "boolean") await sup.setEnabled(id, b.enabled);
+      }
+      bus.state();
+      return { updated: ids.length };
+    }],
     ["POST", /^\/api\/runnables\/(\d+)\/start$/, (m) => sup.start(Number(m[1]), "manual")],
     ["POST", /^\/api\/runnables\/(\d+)\/stop$/, async (m) => ({ ok: await sup.stop(Number(m[1])) })],
     ["POST", /^\/api\/runnables\/(\d+)\/restart$/, async (m) => { await sup.stop(Number(m[1])); return sup.start(Number(m[1]), "manual"); }],

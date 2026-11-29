@@ -2,16 +2,17 @@
 // console (obsidian) docked at the bottom, resizable, following the selected runnable.
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Button, Toasts, useToasts } from "@vwsq/react";
+import { Button, Modal, Toasts, useToasts } from "@vwsq/react";
 import { IconBarChart, IconCalendar, IconClose, IconHistory, IconList, IconMaximize, IconMinimize, IconNetwork, IconPlus, IconRestore } from "@vwsq/react";
 
-import { api, bridge, Runnable } from "./api";
+import { Action, api, bridge, Runnable } from "./api";
 import { ConsolePanel } from "./components/ConsolePanel";
 import { ImportDialog } from "./components/ImportDialog";
+import { MoveDialog } from "./components/MoveDialog";
 import { RunnableModal } from "./components/RunnableModal";
 import { Ports } from "./pages/Ports";
 import { Recent } from "./pages/Recent";
-import { Runnables } from "./pages/Runnables";
+import { RowCommand, Runnables } from "./pages/Runnables";
 import { Scheduled } from "./pages/Scheduled";
 import { Statistics } from "./pages/Statistics";
 
@@ -61,14 +62,32 @@ export function App() {
     }
   }, [up, loaded, state.length]);
 
-  const act = useCallback(async (id: number, action: "start" | "stop" | "restart") => {
+  const act = useCallback(async (id: number, action: Action) => {
     try {
+      if (action === "enable" || action === "disable") {
+        await api.post(`/runnables/${id}/enabled`, { enabled: action === "enable" });
+        return;
+      }
       const r = await api.post(`/runnables/${id}/${action}`);
       if (r && r.ok === false && r.reason) push(r.reason, "warning");
     } catch (e: any) {
       push(e.message, "error");
     }
   }, [push]);
+
+  const [moving, setMoving] = useState<Runnable | null>(null);
+  const [deleting, setDeleting] = useState<Runnable | null>(null);
+  const command = useCallback((r: Runnable, c: RowCommand) => {
+    if (c === "schedule") return setEditing({ runnable: r, focus: "schedule" });
+    if (c === "edit") return setEditing({ runnable: r });
+    if (c === "move") return setMoving(r);
+    if (c === "delete") return setDeleting(r);
+    if (c === "archive") {
+      return void api.post(`/runnables/${r.id}/archive`, { archived: true })
+        .then(() => push(`${r.name} archived (runs and logs kept)`, "success")).catch((e) => push(e.message, "error"));
+    }
+    void act(r.id, c);
+  }, [act, push]);
 
   const selectedRunnable = useMemo(() => state.find((r) => r.id === selected) ?? null, [state, selected]);
 
@@ -94,8 +113,8 @@ export function App() {
       </header>
 
       <main className="rn-main">
-        {tab === "runnables" && <Runnables state={state} selected={selected} onSelect={setSelected} onAct={act}
-          onEdit={(r, focus) => setEditing({ runnable: r, focus })} onImport={() => setImporting(true)} up={up} />}
+        {tab === "runnables" && <Runnables state={state} selected={selected} onSelect={setSelected} onCommand={command}
+          onImport={() => setImporting(true)} up={up} />}
         {tab === "recent" && <Recent state={state} onSelect={(id) => setSelected(id)} />}
         {tab === "scheduled" && <Scheduled state={state} onSelect={(id) => setSelected(id)} />}
         {tab === "ports" && <Ports />}
@@ -108,6 +127,23 @@ export function App() {
         onSaved={(id, msg) => { setEditing(null); setSelected(id); push(msg, "success"); }} />}
       {importing && <ImportDialog onClose={() => setImporting(false)}
         onDone={(n) => { setImporting(false); push(`${n} runnable(s) imported; their Windows tasks are disabled`, "success"); }} />}
+      {moving && <MoveDialog r={moving} all={state} onClose={() => setMoving(null)}
+        onDone={(cat) => { setMoving(null); push(`${moving.name} moved to ${cat}`, "success"); }} />}
+      {deleting && (
+        <Modal open size="sm" title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)} footer={<>
+          <Button onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button variant="danger" onClick={() => {
+            const r = deleting;
+            setDeleting(null);
+            if (selected === r.id) setSelected(null);
+            api.del(`/runnables/${r.id}`).then(() => push(`${r.name} deleted`, "success")).catch((e) => push(e.message, "error"));
+          }}>Delete permanently</Button>
+        </>}>
+          <p>This removes the runnable, its schedule, and its run history and statistics. It cannot be undone. Its log
+            files stay on disk under G:\Catalogs\runnables\logs.</p>
+          <p className="rn-dim">To keep the history, use Archive instead (or Disable to only hold its schedule).</p>
+        </Modal>
+      )}
       <Toasts items={toasts} onDismiss={dismiss} />
     </div>
   );

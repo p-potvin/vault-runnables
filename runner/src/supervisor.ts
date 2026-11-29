@@ -37,6 +37,16 @@ export class Supervisor {
 
   isRunning(id: number): boolean { return this.live.has(id); }
 
+  /** Disable = stop the current run (if any) and hold every trigger; enable = triggers fire again. */
+  async setEnabled(id: number, enabled: boolean): Promise<void> {
+    this.store.setEnabled(id, enabled);
+    if (!enabled) {
+      this.clearRestart(id);
+      this.blocked.delete(id);
+      await this.stop(id);
+    }
+  }
+
   status(id: number): "running" | "stopping" | "restarting" | "blocked" | "idle" {
     const l = this.live.get(id);
     if (l) return l.stopping ? "stopping" : "running";
@@ -54,6 +64,8 @@ export class Supervisor {
   async start(id: number, trigger: string, depth = 0): Promise<{ ok: boolean; runId?: number; reason?: string }> {
     const r = this.store.runnable(id);
     if (!r) return { ok: false, reason: "no such runnable" };
+    // disabled: triggers, restarts and dependencies do not start it; Run now (manual) still does
+    if (!r.enabled && trigger !== "manual") return { ok: false, reason: "disabled" };
     if (this.live.has(id)) {
       if (r.kind === "job" && trigger !== "manual") {
         const runId = this.store.startRun(id, trigger, "");
@@ -166,7 +178,7 @@ export class Supervisor {
         message: `${r.name} ${outcome === "timeout" ? "timed out" : "failed"}` });
       return;
     }
-    if (r.kind !== "server" || outcome === "killed") return;
+    if (r.kind !== "server" || outcome === "killed" || !r.enabled) return;
     // a server that ended by itself (crash or clean exit) comes back, unless it is crash-looping
     const t = Date.now();
     const list = (this.crashes.get(id) ?? []).filter((x) => t - x < r.crash_window_s * 1000);

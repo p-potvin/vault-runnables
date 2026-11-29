@@ -59,7 +59,9 @@ export function unwrap(execute: string, args: string): { script: string; args: s
     if (m) { exe = m[1].replace(/^"|"$/g, ""); rest = m[2]; }
   }
   if (/(powershell|pwsh)(\.exe)?$/i.test(exe)) {
-    const f = rest.match(/-File\s+("[^"]+"|\S+)\s*(.*)$/i);
+    // -File as its own switch: "Out-File -Append" inside a -Command is not it (Media Sync, Sat 28 Nov 2026)
+    if (/(^|\s)-Command\s/i.test(rest)) return { script: exe, args: rest, note: "PowerShell -Command: kept as a command" };
+    const f = rest.match(/(?:^|\s)-File\s+("[^"]+"|\S+)\s*(.*)$/i);
     if (f) return { script: f[1].replace(/^"|"$/g, ""), args: f[2].trim() };
     return { script: exe, args: rest, note: "PowerShell without -File: kept as a command" };
   }
