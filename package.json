@@ -1,0 +1,32 @@
+{
+  "name": "vault-runnables",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VaultWares runnables: scripts, servers and jobs on this PC, started, stopped, scheduled and logged from a tray app.",
+  "main": "dist/app/main.js",
+  "scripts": {
+    "build:helper": "cargo build --release --manifest-path helper/Cargo.toml",
+    "build:runner": "tsc -p runner",
+    "build:app": "tsc -p app",
+    "build:ui": "vite build ui",
+    "build": "npm run build:helper && npm run build:runner && npm run build:app && npm run build:ui",
+    "typecheck": "tsc -p runner --noEmit && tsc -p app --noEmit && tsc -p ui --noEmit",
+    "runner": "node --no-warnings=ExperimentalWarning dist/runner/main.js",
+    "dev:ui": "vite ui",
+    "app": "electron .",
+    "test": "node --no-warnings=ExperimentalWarning --test dist/runner/test/"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}

@@ -1,0 +1,74 @@
+# vault-runnables — plan and design contract
+
+Started Sat, 28 Nov 2026 (operator session with Claude Opus 5.5). "Runnables" is the umbrella term for every script,
+server and job this PC runs, chosen to avoid confusion with tasks, jobs and services.
+
+## Why
+
+Windows Task Scheduler's Stop ends only the process it started (the hidden `conhost`); the PowerShell launcher and the
+Python server under it keep running, and its output goes nowhere. Found Sat 28 Nov 2026 when the gateway could not be
+restarted: the old launcher held its mutex but no longer relaunched. A tray app over a supervising runner replaces it.
+
+## Design contract (operator, Sat 28 Nov 2026 — agreed through the UI interview)
+
+- **Theme:** Vaultsqware (`vaultwares-themes/vaultsqware`), inverted from its default share: warm bone is the main
+  surface, console obsidian is the log console and the modals. Manrope / SUSE Mono, iris primary, coral focus ring,
+  signal LEDs, the kit's own icon set, AA contrast, reduced motion respected. EN only.
+- **Layout:** title bar with tabs (Runnables / Recent / Scheduled / Ports / Statistics), no sidebar. Runnables =
+  collapsible category accordions, two-line rows (no horizontal scrolling). Create / edit in a modal. A resizable
+  console at the bottom follows the selected runnable (live stdout / stderr, run picker, search, follow, copy, open
+  the log file, collapse).
+- **Engine:** a headless runner, started elevated at logon by one Windows task (`\VaultWares\Runnables`), owns every
+  process. Each run is wrapped by `runnables-spawn` (Rust): a kill-on-close job object, so Stop kills the whole tree.
+  The Electron tray app is only a client: closing it never touches running runnables.
+- **Runnable fields:** name, description, project, category, kind (server: restart after N s, held after K exits in
+  W min / job: optional timeout, no overlap), script (launched by the runner: no PowerShell flags to type), arguments,
+  folder (default: the script's), port (checked against runnables and live sockets), environment variables,
+  depends-on, triggers: manual / on login / date-time (start + repeat: once, every N minutes / hours / days, weekly on
+  chosen days, monthly).
+- **Storage:** SQLite on `G:\Catalogs\runnables` — runs, logs, CPU / RAM / GPU samples, events, all kept forever.
+- **Statistics:** outcomes over time, durations and uptime, resource use, failures / crash loops / missed starts.
+- **Tray:** a header line on its own background ("7 running · 1 failed"), Open, separator, Create new, Statistics,
+  Close. Double-click opens the window maximized; Ctrl+Alt+L opens it from anywhere. Alerts: a red badge on the tray
+  icon plus a Windows notification (click opens the runnable).
+- **Migration:** first run lists Windows tasks from `\`, `\VaultWares`, `\tubevision`, `\HealthLedger`,
+  `\Prom-King QA`, `\AutoBackup` with a checklist; imported ones are disabled in Windows, never deleted.
+- **Out of scope:** remote machines; triggers beyond the three.
+
+One deliberate change from the brief: scripts are not wrapped in `conhost`. Conhost was there to hide Task
+Scheduler's console windows; the runner starts every process without a window (CREATE_NO_WINDOW) and captures its
+output for the console, which conhost would swallow.
+
+## Status
+
+### Done (v0.1.0, Sat 28 Nov 2026)
+
+| Part | What | Checked |
+|---|---|---|
+| `helper/` | `runnables-spawn run` (job object, parent watch, exit code passthrough), `stats` (CPU time, processes, working set, peak, pids) | helper → cmd → ping: ending only the helper killed all four |
+| runner | store, supervisor (restart, crash-loop hold, timeout, dependencies, env), scheduler (3 triggers, missed starts), sampler (job stats + nvidia-smi), ports (netstat + tasklist), Windows-task importer, token-guarded API on 127.0.0.1:8760, server-sent events | end-to-end script against a scratch store: token refused without it, port clash flagged, live log, Stop killed the tree, crash loop held after 3, schedule next times right, stats and ports |
+| app | tray icon (red badge on failures), styled tray menu window, Ctrl+Alt+L, maximized window, notifications, API proxy (the page never sees the token) | window snapshots |
+| ui | the five tabs, accordions, two-line rows, modal (triggers, dependencies, env vars, live port check), console, import checklist | window snapshots; import list read from the real Task Scheduler (nothing imported) |
+
+### Next (in order)
+
+1. **Install:** `scripts\Register-Runnables.ps1 -Start` (elevated), then the import checklist. Not done in the
+   first session: it disables Windows tasks, so it is the operator's step.
+2. **Graceful stop:** send Ctrl+Break (console apps) / WM_CLOSE, wait a per-runnable grace period, then kill the job.
+   Today Stop kills at once (fine for the current servers, which keep their state in SQLite).
+3. **Run detail:** CPU / RAM / GPU chart over one run (the samples are stored), in the console header or Recent.
+4. **Archived runnables:** a view to restore them (the API supports `archived: false`).
+5. **Tests in CI:** `node:test` for `schedule.nextFire`, `importer.unwrap`, `command.launchFor`; a helper test.
+6. **Packaging:** electron-builder installer and a real icon asset (today the tray icon is drawn at runtime).
+7. **Statistics, later:** per-project roll-ups, a calendar heat map of failures, export to CSV.
+
+## Layout
+
+```
+helper/       Rust: runnables-spawn.exe (job object wrapper + stats)
+runner/src/   Node 22 (node:sqlite, no native modules): main, api, supervisor, scheduler, schedule, sampler, ports,
+              importer, command, db, paths, bus
+app/src/      Electron main + preload (tray, windows, shortcut, notifications, API proxy)
+ui/src/       React + Vite page (main window and tray menu), Vaultsqware from ../vaultwares-themes
+scripts/      Register-Runnables.ps1
+```

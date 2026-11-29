@@ -1,2 +1,47 @@
 # vault-runnables
-One stop shop for all your Scheduled Tasks, Cron jobs, Services, Servers, Backfill, Scripts, Watchdogs and other fun Runnables. Just Run It ✓
+
+Every script, server and job on this PC, started, stopped, scheduled and logged from a tray app. "Runnables" is the
+umbrella term (not tasks, jobs or services).
+
+- **Stop really stops:** each run is wrapped in a Windows job object (`helper/`, Rust); ending a run kills its whole
+  process tree, which Task Scheduler's Stop does not.
+- **Logs are kept:** every line of every run, with stdout / stderr apart, shown live in the console at the bottom of
+  the window and kept forever on `G:\Catalogs\runnables`.
+- **Statistics:** outcomes per day, durations, uptime, restarts, CPU / RAM / GPU per runnable, failures and crash loops.
+- **Three triggers:** manual, on login, date and time (with repeat).
+
+Design contract, status and next steps: [`docs/PLAN.md`](docs/PLAN.md).
+
+## Build and install
+
+Needs Node 22.13+ (built-in `node:sqlite`), Rust (MSVC) and the `vaultwares-themes` checkout beside this repo.
+
+```powershell
+npm install
+npm run build                          # helper (cargo), runner, app, ui
+scripts\Register-Runnables.ps1 -Start  # elevated PowerShell: the \VaultWares\Runnables task, at logon
+```
+
+The tray icon appears; **Ctrl+Alt+L** or a double-click opens the window. On first run it offers to import the
+Windows scheduled tasks (the imported ones are disabled in Windows, never deleted).
+
+## Develop
+
+```powershell
+npm run build:runner; $env:RUNNABLES_DATA = "$env:TEMP\runnables-dev"; $env:RUNNABLES_PORT = 8769; npm run runner
+npm run dev:ui                          # Vite on 5199
+$env:RUNNABLES_PORT = 8769; $env:RUNNABLES_DEV_URL = "http://127.0.0.1:5199"; npm run app
+```
+
+`RUNNABLES_SNAPSHOT=<file.png>` makes the app save a picture of its window after it opens (with
+`RUNNABLES_SELECT=<id>` to select a runnable first): used to check the UI without a screen.
+
+## How it fits together
+
+| Piece | Where | Notes |
+|---|---|---|
+| runner | `runner/src`, `dist/runner/main.js` | Node, elevated, 127.0.0.1:8760. API guarded by a token in `%ProgramData%\VaultWares\runnables\token` (Administrators and SYSTEM only). Watches its parent: ending the Windows task stops everything. |
+| helper | `helper/`, `runnables-spawn.exe` | `run`: job object with kill-on-close around the program; exits (taking the tree) if the runner goes. `stats`: one call for every live job. |
+| app | `app/src` | Tray, styled tray menu, window, shortcut, notifications. Proxies the API so the page never holds the token. |
+| ui | `ui/src` | React + Vite, Vaultsqware. Main window and the tray menu page (`#/tray-menu`). |
+| data | `G:\Catalogs\runnables` | `runnables.db` (runnables, triggers, runs, samples, events) and `logs\<id>-<name>\<start>.log`. Nothing is deleted; runnables are archived. |
