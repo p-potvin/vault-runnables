@@ -27,10 +27,22 @@ Windows scheduled tasks (the imported ones are disabled in Windows, never delete
 
 ## Develop
 
+Three terminals, one command each (the runner and Vite stay in the foreground). Rebuild the part you changed
+(`npm run build:runner` / `npm run build:app`) and restart it; the UI reloads by itself under Vite.
+
 ```powershell
+# terminal 1: the runner, on a scratch store and port
 npm run build:runner; $env:RUNNABLES_DATA = "$env:TEMP\runnables-dev"; $env:RUNNABLES_PORT = 8769; npm run runner
-npm run dev:ui                          # Vite on 5199
-$env:RUNNABLES_PORT = 8769; $env:RUNNABLES_DEV_URL = "http://127.0.0.1:5199"; npm run app
+```
+
+```powershell
+# terminal 2: the UI, Vite on 5199
+npm run dev:ui
+```
+
+```powershell
+# terminal 3: the app, built first so changes under app/src are in it
+npm run build:app; $env:RUNNABLES_PORT = 8769; $env:RUNNABLES_DEV_URL = "http://127.0.0.1:5199"; npm run app
 ```
 
 `RUNNABLES_SNAPSHOT=<file.png>` makes the app save a picture of its window after it opens (with
