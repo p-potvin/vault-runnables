@@ -1,0 +1,198 @@
+// The tray app: a client of the runner. Closing it never touches running runnables.
+// - tray icon: double-click opens the window maximized; right-click opens a small styled menu window
+//   (a native menu cannot colour its header line, operator Sat 28 Nov 2026)
+// - Ctrl+Alt+L opens the window from anywhere
+// - the renderer never sees the token: every API call and the event stream go through this process
+import { app, BrowserWindow, globalShortcut, ipcMain, nativeImage, Notification, screen, shell, Tray } from "electron";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const API = `http://127.0.0.1:${process.env.RUNNABLES_PORT ?? 8760}/api`;
+const TOKEN_PATH = join(process.env.ProgramData ?? "C:\\ProgramData", "VaultWares", "runnables", "token");
+const UI = join(__dirname, "..", "ui", "index.html");
+const DEV_URL = process.env.RUNNABLES_DEV_URL;            // vite dev server, when developing the UI
+
+let win: BrowserWindow | null = null;
+let menu: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let lastState: any[] = [];
+let unseenFailures = 0;
+
+function token(): string {
+  try { return readFileSync(TOKEN_PATH, "utf8").trim(); } catch { return ""; }
+}
+
+async function api(method: string, path: string, body?: unknown): Promise<any> {
+  const res = await fetch(API + path, {
+    method, headers: { "x-runnables-token": token(), "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? `${res.status}`);
+  return data;
+}
+
+function load(w: BrowserWindow, hash = "") {
+  if (DEV_URL) void w.loadURL(DEV_URL + (hash ? `#${hash}` : ""));
+  else void w.loadFile(UI, { hash });
+}
+
+function openMain(tab?: string) {
+  unseenFailures = 0;
+  updateTray();
+  if (!win || win.isDestroyed()) {
+    win = new BrowserWindow({
+      width: 1400, height: 900, show: false, frame: false, backgroundColor: "#EDECE8", title: "Runnables",
+      icon: iconImage(), webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
+    });
+    load(win, tab ? `/${tab}` : "");
+    win.once("ready-to-show", () => { win!.maximize(); win!.show(); });
+    // development check: RUNNABLES_SNAPSHOT=<file.png> saves what the window shows a few seconds after it opens
+    if (process.env.RUNNABLES_SELECT) {
+      win.webContents.once("did-finish-load", () => setTimeout(() =>
+        win?.webContents.send("select", Number(process.env.RUNNABLES_SELECT)), 1500));
+    }
+    if (process.env.RUNNABLES_SNAPSHOT) {
+      setTimeout(async () => {
+        const img = await win!.webContents.capturePage();
+        require("node:fs").writeFileSync(process.env.RUNNABLES_SNAPSHOT!, img.toPNG());
+      }, Number(process.env.RUNNABLES_SNAPSHOT_DELAY ?? 6000));
+    }
+    win.on("maximize", () => win?.webContents.send("window", { maximized: true }));
+    win.on("unmaximize", () => win?.webContents.send("window", { maximized: false }));
+    return;
+  }
+  if (tab) win.webContents.send("navigate", tab);
+  win.maximize();
+  win.show();
+  win.focus();
+}
+
+function openMenu() {
+  if (!menu || menu.isDestroyed()) {
+    menu = new BrowserWindow({
+      width: 260, height: 196, show: false, frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true,
+      backgroundColor: "#F8F7F4", webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
+    });
+    load(menu, "/tray-menu");
+    menu.on("blur", () => menu?.hide());
+  }
+  // above the tray icon, inside the work area
+  const b = tray!.getBounds();
+  const wa = screen.getDisplayNearestPoint({ x: b.x, y: b.y }).workArea;
+  const [w, h] = menu.getSize();
+  const x = Math.min(Math.max(b.x + b.width / 2 - w / 2, wa.x), wa.x + wa.width - w);
+  const y = b.y > wa.y + wa.height / 2 ? b.y - h - 4 : b.y + b.height + 4;
+  menu.setPosition(Math.round(x), Math.round(y));
+  menu.webContents.send("state", lastState);
+  menu.show();
+  menu.focus();
+}
+
+// a small generated icon (iris square, coral dot when something failed): no binary asset to ship
+function iconImage(alert = false): Electron.NativeImage {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+    <rect x="3" y="3" width="26" height="26" rx="4" fill="#6E7BF2"/><path d="M11 9l12 7-12 7z" fill="#EDECE8"/>
+    ${alert ? '<circle cx="25" cy="7" r="6" fill="#F45D6B" stroke="#EDECE8" stroke-width="2"/>' : ""}</svg>`;
+  return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+}
+
+function summary(): string {
+  const running = lastState.filter((r) => r.status === "running").length;
+  const failed = lastState.filter((r) => ["failed", "crashed", "timeout"].includes(r.last_run?.outcome) && r.status !== "running"
+    || r.status === "blocked").length;
+  return `${running} running${failed ? ` · ${failed} failed` : ""}`;
+}
+
+function updateTray() {
+  if (!tray) return;
+  tray.setImage(iconImage(unseenFailures > 0));
+  tray.setToolTip(`Runnables — ${summary()}`);
+}
+
+// the runner's event stream, re-opened when it drops (runner restarting)
+async function follow() {
+  for (;;) {
+    try {
+      const res = await fetch(API + "/stream", { headers: { "x-runnables-token": token() } });
+      if (!res.ok || !res.body) throw new Error(String(res.status));
+      broadcast("runner", { up: true });
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i: number;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const ev = block.match(/^event: (.*)$/m)?.[1];
+          const data = block.match(/^data: (.*)$/m)?.[1];
+          if (!ev || !data) continue;
+          const payload = JSON.parse(data);
+          if (ev === "state") { lastState = payload; updateTray(); }
+          if (ev === "alert") onAlert(payload);
+          broadcast(ev, payload);
+        }
+      }
+    } catch {
+      // runner not up yet
+    }
+    broadcast("runner", { up: false });
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
+function broadcast(channel: string, payload: unknown) {
+  for (const w of [win, menu]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
+}
+
+function onAlert(a: { runnableId: number; name: string; kind: string; message: string }) {
+  if (!win?.isFocused()) unseenFailures++;
+  updateTray();
+  if (Notification.isSupported()) {
+    const n = new Notification({ title: a.kind === "crash-loop" ? "Runnable stopped restarting" : "Runnable needs attention",
+      body: a.message, icon: iconImage(true) });
+    n.on("click", () => { openMain(); win?.webContents.send("select", a.runnableId); });
+    n.show();
+  }
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.setAppUserModelId("ca.vaultwares.runnables");
+  app.on("second-instance", () => openMain());
+  app.on("window-all-closed", () => { /* stay in the tray */ });
+
+  app.whenReady().then(() => {
+    tray = new Tray(iconImage());
+    tray.setToolTip("Runnables");
+    tray.on("double-click", () => openMain());
+    tray.on("right-click", () => openMenu());
+    tray.on("click", () => openMenu());
+    globalShortcut.register("Control+Alt+L", () => openMain());
+
+    ipcMain.handle("api", (_e, method: string, path: string, body?: unknown) => api(method, path, body));
+    ipcMain.handle("state", () => lastState);
+    ipcMain.on("win", (_e, action: string) => {
+      if (action === "minimize") win?.minimize();
+      if (action === "maximize") (win?.isMaximized() ? win.unmaximize() : win?.maximize());
+      if (action === "close") win?.hide();                // the window hides; the app stays in the tray
+    });
+    ipcMain.on("menu", (_e, action: string) => {
+      menu?.hide();
+      if (action === "open") openMain();
+      if (action === "create") { openMain(); win?.webContents.send("create"); }
+      if (action === "statistics") openMain("statistics");
+      if (action === "close") app.quit();                // the runner keeps going
+    });
+    ipcMain.handle("open-path", (_e, p: string) => shell.openPath(p));
+    ipcMain.handle("show-in-folder", (_e, p: string) => shell.showItemInFolder(p));
+    void follow();
+    if (process.argv.includes("--show")) openMain();
+  });
+  app.on("will-quit", () => globalShortcut.unregisterAll());
+}
