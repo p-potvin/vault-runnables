@@ -16,6 +16,22 @@ async function main() {
   ensureDirs();
   stageHelper();
   const store = new Store(DB_PATH);
+  const sup = new Supervisor(store);
+  // The API port is the single-instance lock, so it is taken before anything is written. A second runner used to
+  // close the first one's live runs as "killed" and start a second copy of every server before its listen failed
+  // (Mon 30 Nov 2026 03:15Z: 19 live runs marked killed, 17 duplicate runs left "running" on dead pids).
+  const api = startApi(store, sup, token(), HOST, PORT);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      api.once("listening", resolve);
+      api.once("error", reject);
+    });
+  } catch (e: any) {
+    console.error(`API: ${e.message}`);
+    if (e.code === "EADDRINUSE") process.exit(3);       // another runner is up: leave it and its runs alone
+    throw e;
+  }
+  api.on("error", (e: any) => console.error(`API: ${e.message}`));
   // servers to bring back: those running when the runner last stopped cleanly, and those whose run it left open
   // (it crashed). Without this, a runner restart in the same session would leave every server down.
   const orphans = store.closeOrphans();
@@ -30,12 +46,6 @@ async function main() {
   const bootedAt = Date.now() - os.uptime() * 1000;
   const loginAlreadyFired = previousStart !== null && new Date(previousStart).getTime() > bootedAt;
 
-  const sup = new Supervisor(store);
-  const api = startApi(store, sup, token(), HOST, PORT);
-  api.on("error", (e: any) => {
-    console.error(`API: ${e.message}`);
-    if (e.code === "EADDRINUSE") process.exit(3);       // another runner is up: leave it alone
-  });
   startScheduler(store, sup);
   startSampler(store, sup);
 
