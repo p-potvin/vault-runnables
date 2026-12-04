@@ -1,21 +1,82 @@
 // Statistics (operator, Sat 28 Nov 2026): outcomes over time, durations / uptime, resource use, failures and crash
-// loops. Charts are plain SVG: no chart library to ship.
-import { useEffect, useMemo, useState } from "react";
+// loops. Charts are plain SVG: no chart library to ship. Thu 03 Dec 2026: dates on the x axis, an instant tooltip,
+// failures paged 30 at a time on scroll, every section collapsible (remembered, like the categories of the main tab).
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { IconChevronRight } from "@vwsq/react";
 
 import { api, fmtBytes, fmtDuration, fmtShort, fmtWhen } from "../api";
 
 const OUTCOMES = ["ok", "failed", "crashed", "timeout", "killed", "skipped"] as const;
+const FOLD_KEY = "rn.stats.collapsed";
+const PAGE = 30;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** "2026-12-03" -> "03 Dec" (the axis) / "Thu, 03 Dec 2026" (the tooltip) */
+const dayShort = (d: string) => `${d.slice(8, 10)} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+const dayLong = (d: string) => `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]}, ${dayShort(d)} ${d.slice(0, 4)}`;
+
+function useFolds(): [Set<string>, (k: string) => void] {
+  const [folds, setFolds] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) ?? "[]")); } catch { return new Set(); }
+  });
+  const toggle = (k: string) => setFolds((cur) => {
+    const n = new Set(cur);
+    n.has(k) ? n.delete(k) : n.add(k);
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...n])); } catch { /* private mode */ }
+    return n;
+  });
+  return [folds, toggle];
+}
+
+function Fold({ id, title, meta, folds, toggle, children }: {
+  id: string; title: string; meta?: ReactNode; folds: Set<string>; toggle: (k: string) => void; children: ReactNode;
+}) {
+  const open = !folds.has(id);
+  return (
+    <section className="rn-card rn-card--fold">
+      <button className="rn-group__head" aria-expanded={open} onClick={() => toggle(id)}>
+        <IconChevronRight size={14} className={`rn-chevron ${open ? "rn-chevron--open" : ""}`} />
+        <span className="rn-card__title">{title}</span>
+        {meta && <span className="rn-group__meta">{meta}</span>}
+      </button>
+      {open && <div className="rn-card__body">{children}</div>}
+    </section>
+  );
+}
 
 export function Statistics() {
   const [days, setDays] = useState(30);
   const [outcomes, setOutcomes] = useState<Array<{ day: string; outcome: string; n: number }>>([]);
   const [per, setPer] = useState<any[]>([]);
-  const [fail, setFail] = useState<{ runs: any[]; events: any[] }>({ runs: [], events: [] });
+  const [fail, setFail] = useState<any[]>([]);
+  const [more, setMore] = useState(true);
+  const [tip, setTip] = useState<{ i: number; x: number } | null>(null);
+  const [folds, toggle] = useFolds();
+  const loading = useRef(false);
+  const sentinel = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     void api.get(`/stats/outcomes?days=${days}`).then(setOutcomes).catch(() => undefined);
     void api.get(`/stats/runnables?days=${days}`).then(setPer).catch(() => undefined);
-    void api.get("/stats/failures").then(setFail).catch(() => undefined);
   }, [days]);
+  const loadMore = useCallback((reset = false) => {
+    if (loading.current) return;
+    loading.current = true;
+    const offset = reset ? 0 : fail.length;
+    api.get<{ items: any[]; more: boolean }>(`/stats/failures?limit=${PAGE}&offset=${offset}`)
+      .then((r) => { const items = r.items ?? []; setFail((cur) => (reset ? items : [...cur, ...items])); setMore(!!r.more); })
+      .catch(() => setMore(false))
+      .finally(() => { loading.current = false; });
+  }, [fail.length]);
+  useEffect(() => { loadMore(true); }, []);
+  // the next 30 when the end of the list scrolls into view
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !more) return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [loadMore, more, folds]);
 
   const series = useMemo(() => {
     const byDay = new Map<string, Record<string, number>>();
@@ -37,25 +98,50 @@ export function Statistics() {
         </div>
       </div>
 
-      <section className="rn-card">
-        <div className="rn-card__title">Run outcomes per day</div>
-        <svg className="rn-bars" viewBox={`0 0 ${series.length * 10} 100`} preserveAspectRatio="none" role="img"
-          aria-label="Runs per day by outcome">
-          {series.map(([day, m], i) => {
-            let y = 100;
-            return OUTCOMES.map((o) => {
-              const h = ((m[o] ?? 0) / max) * 100;
-              y -= h;
-              return h ? <rect key={day + o} x={i * 10 + 1} y={y} width={8} height={h} className={`rn-bar rn-bar--${o}`}>
-                <title>{day} · {o}: {m[o]}</title></rect> : null;
-            });
-          })}
-        </svg>
+      <Fold id="outcomes" title="Run outcomes per day" folds={folds} toggle={toggle}>
+        <div className="rn-chart" onMouseLeave={() => setTip(null)}>
+          <svg className="rn-bars" viewBox={`0 0 ${series.length * 10} 100`} preserveAspectRatio="none" role="img"
+            aria-label="Runs per day by outcome">
+            {series.map(([day, m], i) => {
+              let y = 100;
+              return [
+                <rect key={`hit${day}`} x={i * 10} y={0} width={10} height={100} className="rn-bar-hit"
+                  onMouseEnter={(e) => {
+                    const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
+                    setTip({ i, x: ((i + 0.5) / series.length) * box.width });
+                  }} />,
+                ...OUTCOMES.map((o) => {
+                  const h = ((m[o] ?? 0) / max) * 100;
+                  y -= h;
+                  return h ? <rect key={day + o} x={i * 10 + 1} y={y} width={8} height={h} className={`rn-bar rn-bar--${o}`}
+                    pointerEvents="none" /> : null;
+                }),
+              ];
+            })}
+          </svg>
+          {tip && series[tip.i] && (() => {
+            const [day, m] = series[tip.i];
+            const shown = OUTCOMES.filter((o) => m[o]);
+            return (
+              <div className="rn-tip" style={{ left: tip.x, top: 0 }}>
+                <b>{dayLong(day)}</b>
+                {shown.length ? shown.map((o) => <div key={o}><i className={`rn-bar--${o}`} />{o} {m[o]}</div>)
+                  : <div>no runs</div>}
+              </div>
+            );
+          })()}
+          <div className="rn-axis">
+            {series.map(([day], i) => {
+              const every = Math.max(1, Math.ceil(series.length / 10));
+              return (series.length - 1 - i) % every === 0
+                ? <span key={day} style={{ left: `${((i + 0.5) / series.length) * 100}%` }}>{dayShort(day)}</span> : null;
+            })}
+          </div>
+        </div>
         <div className="rn-legend">{totals.map(([o, n]) => <span key={o}><i className={`rn-swatch rn-bar--${o}`} />{o} {n}</span>)}</div>
-      </section>
+      </Fold>
 
-      <section className="rn-card">
-        <div className="rn-card__title">Per runnable (last {days} days)</div>
+      <Fold id="per" title={`Per runnable (last ${days} days)`} folds={folds} toggle={toggle}>
         <table className="rn-table">
           <thead><tr><th>Runnable</th><th>Runs</th><th>Success</th><th>Failed</th><th>Median</th><th>p95</th><th>Uptime</th>
             <th>Restarts</th><th>Avg CPU</th><th>Peak RAM</th><th>Peak GPU</th><th>Last ok</th></tr></thead>
@@ -79,19 +165,22 @@ export function Statistics() {
             {!per.some((r) => r.runs) && <tr><td colSpan={12} className="rn-dim">No runs in this period.</td></tr>}
           </tbody>
         </table>
-      </section>
+      </Fold>
 
-      <section className="rn-card">
-        <div className="rn-card__title">Failures, crash loops and missed starts</div>
-        {fail.events.map((e) => <div key={`e${e.id}`} className="rn-fail"><b>{e.kind}</b> <span className="rn-mono">{fmtWhen(e.ts)}</span> {e.message}</div>)}
-        {fail.runs.map((r) => (
-          <div key={r.id} className="rn-fail">
-            <b>{r.name}</b> {r.outcome}{r.exit_code !== null ? ` (exit ${r.exit_code})` : ""} <span className="rn-mono">{fmtWhen(r.started_at)}</span>
-            {r.tail?.length ? <pre className="rn-fail__tail">{r.tail.join("\n")}</pre> : null}
-          </div>
-        ))}
-        {!fail.events.length && !fail.runs.length && <div className="rn-dim">Nothing failed.</div>}
-      </section>
+      <Fold id="failures" title="Failures, crash loops and missed starts" folds={folds} toggle={toggle}
+        meta={fail.length ? `${fail.length}${more ? "+" : ""} shown` : ""}>
+        {fail.map((x) => x.type === "event"
+          ? <div key={`e${x.id}`} className="rn-fail"><b>{x.kind}</b> <span className="rn-mono">{fmtWhen(x.ts)}</span> {x.message}</div>
+          : (
+            <div key={`r${x.id}`} className="rn-fail">
+              <b>{x.name}</b> {x.outcome}{x.exit_code !== null ? ` (exit ${x.exit_code})` : ""} <span className="rn-mono">{fmtWhen(x.started_at)}</span>
+              {x.tail?.length ? <pre className="rn-fail__tail">{x.tail.join("\n")}</pre> : null}
+            </div>
+          ))}
+        {!fail.length && !more && <div className="rn-dim">Nothing failed.</div>}
+        {more && <div ref={sentinel} className="rn-more" />}
+        {more && <div className="rn-dim rn-mono">loading…</div>}
+      </Fold>
     </div>
   );
 }
