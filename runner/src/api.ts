@@ -1,11 +1,14 @@
 // The runner's API: 127.0.0.1 only, every request carries the token (paths.ts). The tray app is its only client.
 import { createReadStream, existsSync, statSync } from "node:fs";
+import { promisify } from "node:util";
+import { execFile } from "node:child_process";
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 
 import { Alert, bus, LogLine } from "./bus";
 import type { Runnable, Store, Trigger } from "./db";
 import { apply, Candidate, scan } from "./importer";
-import { listening } from "./ports";
+import { commandLines, isNoise, listening } from "./ports";
+import { HELPER } from "./paths";
 import { describe } from "./schedule";
 import { refreshNext } from "./scheduler";
 import { Supervisor } from "./supervisor";
@@ -75,6 +78,21 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
         port_listening: r.port ? ports.some((p) => p.port === r.port) : null,
       };
     });
+  };
+
+  const jobOwners = async (): Promise<Map<number, string>> => {
+    const lives = [...sup.live.entries()];
+    const owners = new Map<number, string>([[process.pid, "Runnables (this runner)"]]);
+    if (!lives.length) return owners;
+    try {
+      const out = await promisify(execFile)(HELPER, ["stats", ...lives.map(([, l]) => l.job)], { windowsHide: true });
+      for (const j of JSON.parse(out.stdout.trim() || "[]")) {
+        const id = lives.find(([, l]) => l.job === j.job)?.[0];
+        const name = id === undefined ? undefined : store.runnable(id)?.name;
+        if (name) for (const pid of j.pids ?? []) owners.set(pid, name);
+      }
+    } catch { /* the helper is busy or gone: fall back to declared ports */ }
+    return owners;
   };
 
   const portConflicts = async (port: number, exceptId?: number) => {
@@ -163,17 +181,27 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
       return { run, lines: await readLog(run.log_path, Math.min(Number(q.get("tail")) || 2000, 50_000)) };
     }],
     ["GET", /^\/api\/runs\/(\d+)\/samples$/, (m) => store.samples(Number(m[1]))],
-    ["GET", /^\/api\/ports$/, async () => {
+    ["GET", /^\/api\/ports$/, async (_m, q) => {
+      // a listener belongs to a runnable when its process is in that run's job (servers rarely declare their port)
       const rows = await listening(0);
       const rs = store.runnables();
+      const owners = await jobOwners();
+      const all = q.get("all") === "1";
+      const named = rows.map((p) => ({ ...p, runnable: owners.get(p.pid) ?? rs.find((r) => r.port === p.port)?.name ?? null }));
+      const shown = named.filter((p) => all || !isNoise(p, !!p.runnable));
+      const cmds = await commandLines(shown.map((p) => p.pid));
       return {
-        listening: rows.map((p) => ({ ...p, runnable: rs.find((r) => r.port === p.port)?.name ?? null })),
+        listening: shown.map((p) => ({ ...p, command: cmds.get(p.pid) ?? "" })),
+        hidden: named.length - shown.length,
         declared_idle: rs.filter((r) => r.port && !rows.some((p) => p.port === r.port)).map((r) => ({ port: r.port, runnable: r.name })),
       };
     }],
     ["GET", /^\/api\/ports\/check$/, (_m, q) => portConflicts(Number(q.get("port")), Number(q.get("except")) || undefined)],
     ["GET", /^\/api\/schedule$/, () => store.triggers().filter((t) => t.next_at)
-      .map((t) => ({ ...t, label: describe(t), runnable: store.runnable(t.runnable_id)?.name }))
+      .map((t) => {
+        const r = store.runnable(t.runnable_id);
+        return { ...t, label: describe(t), runnable: r?.name, enabled: !!r?.enabled && !!t.enabled };
+      })
       .filter((t) => t.runnable).sort((a, b) => a.next_at!.localeCompare(b.next_at!))],
     ["GET", /^\/api\/events$/, (_m, q) => store.events(Number(q.get("limit")) || 200)],
     ["GET", /^\/api\/stats\/outcomes$/, (_m, q) => {
@@ -208,13 +236,28 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
         };
       });
     }],
-    ["GET", /^\/api\/stats\/failures$/, async () => {
-      const runs = store.db.prepare(`SELECT r.*, n.name FROM runs r JOIN runnables n ON n.id = r.runnable_id
-        WHERE r.outcome IN ('failed','crashed','timeout') ORDER BY r.id DESC LIMIT 50`).all() as any[];
-      for (const r of runs) r.tail = (await readLog(r.log_path, 8)).map((l) => l.text);
-      const events = store.db.prepare(`SELECT e.*, n.name FROM events e LEFT JOIN runnables n ON n.id = e.runnable_id
-        WHERE e.kind IN ('crash-loop','missed') ORDER BY e.id DESC LIMIT 50`).all();
-      return { runs, events };
+    ["GET", /^\/api\/stats\/failures$/, async (_m, q) => {
+      // one timeline, newest first, a page at a time (operator, Thu 03 Dec 2026: 30, then 30 more on scroll)
+      const limit = Math.min(200, Number(q.get("limit")) || 30);
+      const offset = Math.max(0, Number(q.get("offset")) || 0);
+      const page = store.db.prepare(`SELECT * FROM (
+          SELECT 'run' type, id, started_at ts FROM runs WHERE outcome IN ('failed','crashed','timeout')
+          UNION ALL SELECT 'event' type, id, ts FROM events WHERE kind IN ('crash-loop','missed'))
+        ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?`).all(limit + 1, offset) as Array<{ type: string; id: number }>;
+      const more = page.length > limit;
+      const items: any[] = [];
+      for (const p of page.slice(0, limit)) {
+        if (p.type === "run") {
+          const r = store.db.prepare(`SELECT r.*, n.name FROM runs r JOIN runnables n ON n.id = r.runnable_id WHERE r.id = ?`).get(p.id) as any;
+          if (!r) continue;
+          r.tail = (await readLog(r.log_path, 8)).map((l) => l.text);
+          items.push({ type: "run", ...r });
+        } else {
+          const e = store.db.prepare(`SELECT e.*, n.name FROM events e LEFT JOIN runnables n ON n.id = e.runnable_id WHERE e.id = ?`).get(p.id) as any;
+          if (e) items.push({ type: "event", ...e });
+        }
+      }
+      return { items, more };
     }],
     ["GET", /^\/api\/import$/, () => scan(store)],
     ["POST", /^\/api\/import$/, async (_m, _q, b) => {

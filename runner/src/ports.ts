@@ -53,3 +53,36 @@ function split(endpoint: string): [string, number] {
   const i = endpoint.lastIndexOf(":");
   return [endpoint.slice(0, i), Number(endpoint.slice(i + 1))];
 }
+
+// --- the Ports tab (operator, Thu 03 Dec 2026): VaultWares listeners only, no OS / common-program noise ---
+
+/** Windows and common-program ports: never a VaultWares server. */
+const NOISE_PORTS = new Set([22, 135, 139, 443, 445, 2179, 3389, 5040, 5354, 5357, 5985, 13508, 27015, 47001]);
+/** Processes that are the OS, the tailnet, editors and vendor services. */
+const NOISE_PROCESS = /^(system|idle|svchost|lsass|wininit|services|spoolsv|sshd|vmms|tailscaled?|tailscale-ipn|mdnsresponder|applemobiledeviceservice|itunes|antigravity|language_server|claude|code|cursor|windsurf|msedge|chrome|onedrive|teams|steam\w*)(\.exe)?$/i;
+
+/** Noise unless a runnable owns it: system ports, OS processes, and the dynamic range (49152+) the OS hands out. */
+export function isNoise(row: Listen, owned: boolean): boolean {
+  if (owned) return false;
+  return NOISE_PORTS.has(row.port) || NOISE_PROCESS.test(row.process) || row.port >= 49152;
+}
+
+const cmdCache = new Map<number, string>();
+
+/** Full command lines of these processes (one PowerShell call for the ones not seen yet; a PID's line never changes). */
+export async function commandLines(pids: number[]): Promise<Map<number, string>> {
+  const want = [...new Set(pids)].filter((p) => p > 4 && !cmdCache.has(p));
+  if (want.length) {
+    const filter = want.map((p) => `ProcessId=${p}`).join(" OR ");
+    try {
+      const out = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        `Get-CimInstance Win32_Process -Filter '${filter}' | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress`],
+        { windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 15_000 });
+      const got = JSON.parse(out.stdout.trim() || "[]");
+      for (const p of Array.isArray(got) ? got : [got]) cmdCache.set(Number(p.ProcessId), p.CommandLine ?? "");
+    } catch { /* no command lines this time: the column stays empty */ }
+    for (const p of want) if (!cmdCache.has(p)) cmdCache.set(p, "");
+  }
+  if (cmdCache.size > 5000) cmdCache.clear();
+  return new Map(pids.map((p) => [p, cmdCache.get(p) ?? ""]));
+}

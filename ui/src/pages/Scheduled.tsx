@@ -1,9 +1,9 @@
-// Next runnables scheduled.
+// Next runnables scheduled. A disabled runnable (or trigger) stays listed, greyed (operator, Thu 03 Dec 2026).
 import { useEffect, useState } from "react";
 
 import { api, fmtDuration, fmtWhen, Runnable } from "../api";
 
-interface Next { id: number; runnable_id: number; runnable: string; label: string; next_at: string; last_fired_at: string | null }
+interface Next { id: number; runnable_id: number; runnable: string; label: string; next_at: string; last_fired_at: string | null; enabled: boolean }
 
 export function Scheduled({ state, onSelect }: { state: Runnable[]; onSelect: (id: number) => void }) {
   const [rows, setRows] = useState<Next[]>([]);
@@ -15,7 +15,7 @@ export function Scheduled({ state, onSelect }: { state: Runnable[]; onSelect: (i
         <thead><tr><th>Next start</th><th>In</th><th>Runnable</th><th>Schedule</th><th>Last fired</th></tr></thead>
         <tbody>
           {rows.map((t) => (
-            <tr key={t.id} onClick={() => onSelect(t.runnable_id)}>
+            <tr key={t.id} className={t.enabled ? "" : "rn-row-off"} onClick={() => onSelect(t.runnable_id)}>
               <td className="rn-mono">{fmtWhen(t.next_at)}</td>
               <td className="rn-mono">{fmtDuration((new Date(t.next_at).getTime() - Date.now()) / 1000)}</td>
               <td>{t.runnable}</td>
@@ -28,7 +28,7 @@ export function Scheduled({ state, onSelect }: { state: Runnable[]; onSelect: (i
       </table>
       {!!onLogin.length && <>
         <div className="rn-form__section rn-form__section--warm">On login ({onLogin.length})</div>
-        <div className="rn-chips">{onLogin.map((r) => <button key={r.id} className="rn-chip" onClick={() => onSelect(r.id)}>{r.name}</button>)}</div>
+        <div className="rn-chips">{onLogin.map((r) => <button key={r.id} className={`rn-chip ${r.enabled ? "" : "rn-chip--off"}`} title={r.enabled ? "" : "disabled"} onClick={() => onSelect(r.id)}>{r.name}</button>)}</div>
       </>}
     </div>
   );
