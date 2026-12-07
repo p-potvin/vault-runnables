@@ -8,7 +8,7 @@ import { Alert, bus, LogLine } from "./bus";
 import type { Runnable, Store, Trigger } from "./db";
 import { apply, Candidate, scan } from "./importer";
 import { commandLines, isNoise, listening } from "./ports";
-import { HELPER } from "./paths";
+import { HELPER, noteProblem } from "./paths";
 import { describe } from "./schedule";
 import { refreshNext } from "./scheduler";
 import { Supervisor } from "./supervisor";
@@ -309,7 +309,7 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
   }
 
   // a server's uptime and the port dots change without events: refresh listeners every 10 s
-  setInterval(() => bus.state(), 10_000);
+  setInterval(() => { try { bus.state(); } catch (e) { noteProblem("state broadcast", e); } }, 10_000);
   server.listen(port, host);
   return server;
 }

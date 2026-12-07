@@ -2,6 +2,7 @@
 // Scheduler's "run as soon as possible after a missed start") and is recorded as missed.
 import { bus } from "./bus";
 import { now, Store } from "./db";
+import { noteProblem } from "./paths";
 import { nextFire } from "./schedule";
 import { Supervisor } from "./supervisor";
 
@@ -39,8 +40,10 @@ export function startScheduler(store: Store, sup: Supervisor): NodeJS.Timeout {
       void sup.start(r.id, "schedule");
     }
   };
-  tick();
-  return setInterval(tick, TICK_MS);
+  // a tick that throws (the database on G: refusing a write) is noted and tried again 10 s later, not fatal
+  const safeTick = () => { try { tick(); } catch (e) { noteProblem("scheduler", e); } };
+  safeTick();
+  return setInterval(safeTick, TICK_MS);
 }
 
 /** Recompute next_at for one runnable's triggers (after an edit). */

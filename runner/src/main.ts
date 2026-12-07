@@ -7,10 +7,20 @@ import { join } from "node:path";
 
 import { startApi } from "./api";
 import { now, Store } from "./db";
-import { DB_PATH, ensureDirs, HOST, PORT, ROOT, stageHelper, token } from "./paths";
+import { DB_PATH, ensureDirs, HOST, noteProblem, PORT, ROOT, stageHelper, token } from "./paths";
 import { startSampler } from "./sampler";
 import { startScheduler } from "./scheduler";
 import { Supervisor } from "./supervisor";
+
+// Every server is a child of this process: when it dies, all of them stop (Thu 03 Dec and Sun 06 Dec 2026, both
+// without a trace: the console is headless). A rejected promise nobody awaited is noted and the runner keeps going;
+// an uncaught exception may have left it half-way through something, so it is noted and the runner exits, and the
+// watchdog task (scripts\Watch-Runner.ps1) starts it again.
+process.on("unhandledRejection", (e) => noteProblem("unhandled rejection (kept running)", e));
+process.on("uncaughtException", (e) => {
+  noteProblem("uncaught exception (runner exiting; the watchdog restarts it)", e);
+  process.exit(1);
+});
 
 async function main() {
   ensureDirs();
@@ -102,6 +112,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e);
+  noteProblem("runner could not start", e);
   process.exit(1);
 });

@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { Store } from "./db";
-import { HELPER } from "./paths";
+import { HELPER, noteProblem } from "./paths";
 import { Supervisor } from "./supervisor";
 
 const run = promisify(execFile);
@@ -46,6 +46,10 @@ export function startSampler(store: Store, sup: Supervisor): NodeJS.Timeout {
       const g = (j.pids as number[]).reduce((s, p) => s + (gpu.get(p) ?? 0), 0);
       store.addSample(l.runId, j.cpu_ms, pct === null ? null : Math.round(pct * 10) / 10, j.mem, j.procs, gpuOk ? g : null);
     }
+    // the runs that ended: their last CPU reading is no longer needed (the map grew forever)
+    const liveIds = new Set(lives.map((l) => l.runId));
+    for (const id of lastCpu.keys()) if (!liveIds.has(id)) lastCpu.delete(id);
   };
-  return setInterval(() => void tick(), EVERY_MS);
+  // a sample the database refuses (G: busy or failing) is skipped, not fatal
+  return setInterval(() => tick().catch((e) => noteProblem("sampler", e)), EVERY_MS);
 }
