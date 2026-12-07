@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { bus } from "./bus";
 import { launchFor } from "./command";
 import { now, Outcome, Runnable, Store } from "./db";
-import { HELPER, LOGS } from "./paths";
+import { HELPER, LOGS, noteProblem } from "./paths";
 import { listening } from "./ports";
 
 interface Live {
@@ -119,6 +119,9 @@ export class Supervisor {
     const job = `vw-runnables-${runId}`;
     const launch = launchFor(r.script, r.args, r.cwd);
     const log = createWriteStream(logPath, { flags: "a" });
+    // a write that fails (G: full, gone, or a bad sector) must not end the runner: without a listener Node treats the
+    // stream's error as fatal. The run goes on; its log stops where the drive failed.
+    log.on("error", (e) => noteProblem(`log of run ${runId} (${r.name}) at ${logPath}`, e));
 
     if (!existsSync(HELPER)) {
       this.store.endRun(runId, "failed", null, 0, `helper missing: ${HELPER}`);

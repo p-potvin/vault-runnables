@@ -94,6 +94,28 @@ To do: the importer should copy a disabled task's state into `enabled`.
 - **Logo:** `assets/icon.svg` (a run beside a list of runs, iris on bone), rasterised by `assets/make_icons.py` into
   `icon.ico` (window, taskbar), `tray.ico` and `tray-alert.ico`; wordmark (mark + "runnables") in the title bar.
 
+### v0.4.1 (Sun 06 Dec 2026): the runner survives what it can, and a watchdog brings it back
+
+The runner died twice without a trace (Thu 03 Dec ~15:46Z, Sun 06 Dec ~23:50Z), taking every server with it; it
+stayed down until someone noticed. No Windows crash record (a Node exit on an unhandled error leaves none) and its
+console is headless, so the error was lost. No run started or ended in the 15 min before either death.
+
+- **Likely cause:** each run's log is a write stream on G: with no `error` listener, and Node ends the process on an
+  unhandled stream error; the sampler (every 5 s) and the scheduler tick (every 10 s) also had no error handling,
+  so one failed database write on G: (the Seagate One Touch, USB) would end the runner the same way.
+- **Survives now:** log streams have an error listener (the run goes on, its log stops); the sampler, the scheduler
+  tick and the state broadcast note an error and carry on; an unhandled rejection is noted and the runner keeps going.
+  An uncaught exception is noted and the runner exits (its state may be half-way), for the watchdog to restart.
+- **Problems log:** `%ProgramData%VaultWaresunnablesunner-problems.log` (C:, beside the token; env
+  `RUNNABLES_PROBLEMS_LOG`): what the runner survived and what ended it, the same message at most once a minute.
+- **Watchdog:** `scriptsWatch-Runner.ps1`, the task `VaultWaresRunnables Watchdog` (SYSTEM, every 2 min,
+  registered by `Register-Runnables.ps1`). No runner process -> start `VaultWaresRunnables`; a process that has
+  not answered `/api/health` for 3 checks (6 min) -> end the task, kill what is left, start it. Leaves a runner
+  started less than 2 min ago alone. Pause it with `%ProgramData%VaultWaresunnableswatchdog.off`. Its log:
+  `watchdog.log` beside it (actions and failures only). Task Scheduler's own restart-on-failure never fired: the
+  task's process is conhost, which does not report the runner's exit.
+- The sampler's last-CPU map dropped ended runs (it grew forever).
+
 ### Next (in order)
 
 1. **Install:** `scripts\Register-Runnables.ps1 -Start` (elevated), then the import checklist. Not done in the
