@@ -8,7 +8,7 @@ import {
   IconRefresh, IconSearch, IconStop, IconTrash,
 } from "@vwsq/react";
 
-import { Action, fmtDuration, fmtShort, OUTCOME_SIGNAL, Runnable, sinceS } from "../api";
+import { Action, categoryHues, fmtDuration, fmtShort, hueStyle, OUTCOME_SIGNAL, Runnable, sinceS } from "../api";
 
 const COLLAPSED_KEY = "rn.collapsed";
 
@@ -45,6 +45,7 @@ export function Runnables({ state, selected, onSelect, onCommand, onImport, up }
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [state, q]);
 
+  const hues = useMemo(() => categoryHues(state), [state]);
   const toggle = (c: string) => {
     const n = new Set(collapsed);
     n.has(c) ? n.delete(c) : n.add(c);
@@ -110,6 +111,7 @@ export function Runnables({ state, selected, onSelect, onCommand, onImport, up }
           <section key={cat} className="rn-group">
             <button className="rn-group__head" aria-expanded={open} onClick={() => toggle(cat)}>
               <IconChevronRight size={14} className={`rn-chevron ${open ? "rn-chevron--open" : ""}`} />
+              <span className="rn-swatch" style={hueStyle(hues.get(cat))} aria-hidden />
               <span className="rn-group__name">{cat}</span>
               <span className="rn-group__count">{rows.length}</span>
               {/* visible open or collapsed: what needs attention (failed, crashed, timed out, held) and what runs */}
@@ -154,13 +156,15 @@ function Row({ r, selected, onSelect, onCommand, onMenu }: {
         <div className="rn-row__line1">
           <Led signal={s.signal} live={s.live} />
           <span className="rn-row__name">{r.name}</span>
+          {/* the port it listens on, shown whether it runs or not (operator, Mon 07 Dec 2026) */}
+          {r.port && <span className={`rn-portpill ${r.port_listening ? "rn-portpill--on" : ""}`}
+            title={r.port_listening ? `listening on ${r.port}` : `port ${r.port}, nothing listening now`}>:{r.port}</span>}
           <span className={`rn-state rn-state--${s.signal}`}>{s.label}</span>
           {r.description && <span className="rn-row__desc">{r.description}</span>}
         </div>
         <div className="rn-row__line2">
           <span>{r.kind}</span>
           {r.project && <span>{r.project}</span>}
-          {r.port && <span className={r.port_listening ? "rn-port rn-port--on" : "rn-port"}>:{r.port}</span>}
           <span>{r.enabled ? sched : `${sched} (held)`}</span>
           {running && r.live
             ? <span>up {fmtDuration((Date.now() - r.live.started) / 1000)}</span>

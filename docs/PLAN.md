@@ -106,15 +106,31 @@ console is headless, so the error was lost. No run started or ended in the 15 mi
 - **Survives now:** log streams have an error listener (the run goes on, its log stops); the sampler, the scheduler
   tick and the state broadcast note an error and carry on; an unhandled rejection is noted and the runner keeps going.
   An uncaught exception is noted and the runner exits (its state may be half-way), for the watchdog to restart.
-- **Problems log:** `%ProgramData%VaultWaresunnablesunner-problems.log` (C:, beside the token; env
+- **Problems log:** `%ProgramData%\VaultWares\runnables\runner-problems.log` (C:, beside the token; env
   `RUNNABLES_PROBLEMS_LOG`): what the runner survived and what ended it, the same message at most once a minute.
-- **Watchdog:** `scriptsWatch-Runner.ps1`, the task `VaultWaresRunnables Watchdog` (SYSTEM, every 2 min,
-  registered by `Register-Runnables.ps1`). No runner process -> start `VaultWaresRunnables`; a process that has
+- **Watchdog:** `scripts\Watch-Runner.ps1`, the task `\VaultWares\Runnables Watchdog` (SYSTEM, every 2 min,
+  registered by `Register-Runnables.ps1`). No runner process -> start `\VaultWares\Runnables`; a process that has
   not answered `/api/health` for 3 checks (6 min) -> end the task, kill what is left, start it. Leaves a runner
-  started less than 2 min ago alone. Pause it with `%ProgramData%VaultWaresunnableswatchdog.off`. Its log:
+  started less than 2 min ago alone. Pause it with `%ProgramData%\VaultWares\runnables\watchdog.off`. Its log:
   `watchdog.log` beside it (actions and failures only). Task Scheduler's own restart-on-failure never fired: the
   task's process is conhost, which does not report the runner's exit.
 - The sampler's last-CPU map dropped ended runs (it grew forever).
+
+### v0.5.0 (Mon 07 Dec 2026): descriptions from the scripts, ports and colours, a window that is already there
+
+- **Descriptions:** all 81 runnables' descriptions rewritten from what their scripts actually do (the imported ones
+  still described the Windows task). The ones that touch D: (failing) say so. Old values:
+  `G:\Catalogs\runnables\descriptions-before-20261207.json`.
+- **Ports:** every server that listens declares its port (14 set), and the row shows it as a pill beside the name,
+  disabled or not: iris when something listens on it now, grey when nothing does.
+- **Colours:** one colour per category, on the Scheduled tab's "On login" pills (with their port) and as a swatch on
+  each category header.
+- **Tray:** the main window is built hidden when the app starts, so a double-click only shows it (a cold window took
+  0.3-0.6 s); a left click opens the menu only when no second click follows (a double-click used to open the menu
+  first); closing the window by any means (Alt+F4, the taskbar) hides it, so it is never built twice.
+- **Ports tab:** one line per row; the header sorts (click, again to reverse) and resizes (drag an edge, double-click
+  to reset), both remembered. Amber rows listen on all interfaces (0.0.0.0 / [::]), reachable from the LAN.
+- **Statistics:** the day tooltip sits beside the bar inside the chart, so it no longer clips at the top.
 
 ### Next (in order)
 

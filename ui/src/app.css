@@ -216,10 +216,33 @@ button { font: inherit; color: inherit; }
 .rn-axis span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
 .rn-bar-hit { fill: transparent; }
 .rn-bar-hit:hover { fill: var(--vwsq-warm-border); }
-.rn-tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, calc(-100% - 8px));
+.rn-tip { position: absolute; z-index: 5; pointer-events: none; transform: translateX(14px);
   background: var(--vwsq-console-surface); color: var(--vwsq-console-text); border: 1px solid var(--vwsq-console-border-strong);
   border-radius: var(--vwsq-radius-control); padding: 6px 10px; font-family: var(--vwsq-font-mono); font-size: 11px;
   line-height: 1.5; white-space: nowrap; }
 .rn-tip b { display: block; color: var(--vwsq-console-text-bright); }
 .rn-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .rn-more { height: 1px; }
+
+/* Mon 07 Dec 2026: the port pill beside a runnable's name (kept at full strength on a disabled row), a colour per
+   category on pills (the hue comes from categoryHues in api.ts), the Ports table on one line with a sortable,
+   resizable header, and the Statistics tooltip that flips below the bar when there is no room above */
+.rn-portpill { font-family: var(--vwsq-font-mono); font-size: 10.5px; line-height: 16px; padding: 0 7px; white-space: nowrap;
+  border-radius: var(--vwsq-radius-pill); border: 1px solid var(--vwsq-warm-border-strong); color: var(--vwsq-warm-ink-secondary);
+  background: var(--vwsq-warm-sunken); }
+.rn-portpill--on { border-color: var(--vwsq-iris-500); background: var(--vwsq-iris-soft); color: var(--vwsq-iris-700); font-weight: 600; }
+.rn-page .rn-chip--cat { background: hsl(var(--rn-hue) 70% 93%); border-color: hsl(var(--rn-hue) 45% 62%);
+  color: hsl(var(--rn-hue) 45% 24%); }
+.rn-page .rn-chip--cat:hover { background: hsl(var(--rn-hue) 70% 87%); }
+.rn-chip__port { margin-left: 6px; font-family: var(--vwsq-font-mono); font-size: 10.5px; opacity: 0.75; }
+.rn-swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; background: hsl(var(--rn-hue) 70% 85%);
+  border: 1px solid hsl(var(--rn-hue) 45% 55%); }
+.rn-table--oneline td { white-space: nowrap; vertical-align: middle; }
+.rn-table--sortable th { position: sticky; cursor: pointer; user-select: none; white-space: nowrap; overflow: hidden; }
+.rn-table--sortable th:hover { color: var(--vwsq-warm-ink); }
+.rn-th { display: inline-flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; }
+.rn-th__dir { font-size: 8px; color: var(--vwsq-iris-600); }
+.rn-th__grip { position: absolute; top: 0; right: 0; width: 7px; height: 100%; cursor: col-resize; }
+.rn-th__grip::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; width: 1px; background: var(--vwsq-warm-border-strong); }
+.rn-th__grip:hover::after { background: var(--vwsq-iris-500); width: 2px; }
+.rn-tip--left { transform: translateX(calc(-100% - 14px)); }
