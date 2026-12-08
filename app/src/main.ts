@@ -37,35 +37,42 @@ function load(w: BrowserWindow, hash = "") {
   else void w.loadFile(UI, { hash });
 }
 
+// The window is built once, hidden, when the app starts (Mon 07 Dec 2026: a double-click on the tray waited for a cold
+// renderer, ~0.3-0.6 s, plus the tray menu the first click had opened). Opening it is then only show(); closing it (the
+// title bar, Alt+F4, the taskbar) hides it, so it is never built twice.
+let quitting = false;
+function createMain(): BrowserWindow {
+  const w = new BrowserWindow({
+    width: 1400, height: 900, show: false, frame: false, backgroundColor: "#EDECE8", title: "Runnables",
+    icon: ICONS.app, webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
+  });
+  load(w);
+  // development check: RUNNABLES_SNAPSHOT=<file.png> saves what the window shows a few seconds after it opens
+  if (process.env.RUNNABLES_SELECT) {
+    w.webContents.once("did-finish-load", () => setTimeout(() =>
+      w.webContents.send("select", Number(process.env.RUNNABLES_SELECT)), 1500));
+  }
+  if (process.env.RUNNABLES_SNAPSHOT) {
+    setTimeout(async () => {
+      const img = await w.webContents.capturePage();
+      require("node:fs").writeFileSync(process.env.RUNNABLES_SNAPSHOT!, img.toPNG());
+    }, Number(process.env.RUNNABLES_SNAPSHOT_DELAY ?? 6000));
+  }
+  w.on("maximize", () => w.webContents.send("window", { maximized: true }));
+  w.on("unmaximize", () => w.webContents.send("window", { maximized: false }));
+  w.on("close", (e) => { if (!quitting) { e.preventDefault(); w.hide(); } });
+  return w;
+}
+
 function openMain(tab?: string) {
   unseenFailures = 0;
   updateTray();
-  if (!win || win.isDestroyed()) {
-    win = new BrowserWindow({
-      width: 1400, height: 900, show: false, frame: false, backgroundColor: "#EDECE8", title: "Runnables",
-      icon: ICONS.app, webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
-    });
-    load(win, tab ? `/${tab}` : "");
-    win.once("ready-to-show", () => { win!.maximize(); win!.show(); });
-    // development check: RUNNABLES_SNAPSHOT=<file.png> saves what the window shows a few seconds after it opens
-    if (process.env.RUNNABLES_SELECT) {
-      win.webContents.once("did-finish-load", () => setTimeout(() =>
-        win?.webContents.send("select", Number(process.env.RUNNABLES_SELECT)), 1500));
-    }
-    if (process.env.RUNNABLES_SNAPSHOT) {
-      setTimeout(async () => {
-        const img = await win!.webContents.capturePage();
-        require("node:fs").writeFileSync(process.env.RUNNABLES_SNAPSHOT!, img.toPNG());
-      }, Number(process.env.RUNNABLES_SNAPSHOT_DELAY ?? 6000));
-    }
-    win.on("maximize", () => win?.webContents.send("window", { maximized: true }));
-    win.on("unmaximize", () => win?.webContents.send("window", { maximized: false }));
-    return;
-  }
+  menu?.hide();
+  if (!win || win.isDestroyed()) win = createMain();
   if (tab) win.webContents.send("navigate", tab);
-  win.maximize();
-  win.show();
-  win.focus();
+  const show = () => { win!.maximize(); win!.show(); win!.focus(); };
+  if (win.webContents.isLoading()) win.once("ready-to-show", show);
+  else show();
 }
 
 function openMenu() {
@@ -174,9 +181,14 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     tray = new Tray(iconImage());
     tray.setToolTip("Runnables");
-    tray.on("double-click", () => openMain());
+    // a left click opens the menu only if no second click follows: a double-click goes straight to the window
+    let clickTimer: NodeJS.Timeout | null = null;
+    tray.on("double-click", () => { if (clickTimer) clearTimeout(clickTimer); clickTimer = null; openMain(); });
     tray.on("right-click", () => openMenu());
-    tray.on("click", () => openMenu());
+    tray.on("click", () => {
+      if (clickTimer) clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => { clickTimer = null; openMenu(); }, 250);
+    });
     globalShortcut.register("Control+Alt+L", () => openMain());
 
     ipcMain.handle("api", (_e, method: string, path: string, body?: unknown) => api(method, path, body));
@@ -191,12 +203,14 @@ if (!app.requestSingleInstanceLock()) {
       if (action === "open") openMain();
       if (action === "create") { openMain(); win?.webContents.send("create"); }
       if (action === "statistics") openMain("statistics");
-      if (action === "close") app.quit();                // the runner keeps going
+      if (action === "close") { quitting = true; app.quit(); } // the runner keeps going
     });
     ipcMain.handle("open-path", (_e, p: string) => shell.openPath(p));
     ipcMain.handle("show-in-folder", (_e, p: string) => shell.showItemInFolder(p));
     void follow();
+    win = createMain();                                   // built now, hidden: opening it later is instant
     if (process.argv.includes("--show")) openMain();
   });
+  app.on("before-quit", () => { quitting = true; });
   app.on("will-quit", () => globalShortcut.unregisterAll());
 }

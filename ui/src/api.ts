@@ -1,4 +1,5 @@
 // The page talks to the runner only through the app (preload.ts): the token never reaches it.
+import type { CSSProperties } from "react";
 export type Kind = "server" | "job";
 export type TriggerType = "manual" | "login" | "datetime";
 export type Repeat = "none" | "minutes" | "hourly" | "daily" | "weekly" | "monthly";
@@ -99,3 +100,13 @@ export const sinceS = (iso: string, end?: string | null) => ((end ? new Date(end
 export const OUTCOME_SIGNAL: Record<Outcome, "online" | "alert" | "warning" | "idle" | "sync" | "relay"> = {
   ok: "online", failed: "alert", crashed: "alert", timeout: "warning", killed: "idle", skipped: "idle", running: "sync",
 };
+
+/** One hue per category (operator, Mon 07 Dec 2026: the pills get a colour per kind of runnable). The categories are
+ *  sorted and spread around the colour wheel by the golden angle, so neighbours never look alike and a category keeps
+ *  its colour while the set of categories stays the same. */
+export function categoryHues(state: Runnable[]): Map<string, number> {
+  const cats = [...new Set(state.map((r) => r.category))].sort((a, b) => a.localeCompare(b));
+  return new Map(cats.map((c, i) => [c, Math.round((i * 137.508 + 20) % 360)]));
+}
+/** CSS custom property the .rn-chip--cat / .rn-swatch rules read */
+export const hueStyle = (hue: number | undefined) => (hue === undefined ? undefined : ({ "--rn-hue": hue } as CSSProperties));

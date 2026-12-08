@@ -51,7 +51,7 @@ export function Statistics() {
   const [per, setPer] = useState<any[]>([]);
   const [fail, setFail] = useState<any[]>([]);
   const [more, setMore] = useState(true);
-  const [tip, setTip] = useState<{ i: number; x: number } | null>(null);
+  const [tip, setTip] = useState<{ i: number; x: number; w: number } | null>(null);
   const [folds, toggle] = useFolds();
   const loading = useRef(false);
   const sentinel = useRef<HTMLDivElement | null>(null);
@@ -108,7 +108,7 @@ export function Statistics() {
                 <rect key={`hit${day}`} x={i * 10} y={0} width={10} height={100} className="rn-bar-hit"
                   onMouseEnter={(e) => {
                     const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
-                    setTip({ i, x: ((i + 0.5) / series.length) * box.width });
+                    setTip({ i, x: ((i + 0.5) / series.length) * box.width, w: box.width });
                   }} />,
                 ...OUTCOMES.map((o) => {
                   const h = ((m[o] ?? 0) / max) * 100;
@@ -123,7 +123,9 @@ export function Statistics() {
             const [day, m] = series[tip.i];
             const shown = OUTCOMES.filter((o) => m[o]);
             return (
-              <div className="rn-tip" style={{ left: tip.x, top: 0 }}>
+              // beside the bar, inside the chart (Mon 07 Dec 2026: above it, it clipped at the top of the page); on the
+              // right half it opens to the left
+              <div className={`rn-tip ${tip.x > tip.w / 2 ? "rn-tip--left" : ""}`} style={{ left: tip.x, top: 4 }}>
                 <b>{dayLong(day)}</b>
                 {shown.length ? shown.map((o) => <div key={o}><i className={`rn-bar--${o}`} />{o} {m[o]}</div>)
                   : <div>no runs</div>}
