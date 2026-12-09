@@ -32,6 +32,8 @@ $action = New-ScheduledTaskAction -Execute "conhost.exe" `
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 `
     -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+# Task Scheduler defaults to 7 (Below Normal + low I/O), which starves background servers/jobs; use Normal (4).
+$settings.Priority = 4
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
 Register-ScheduledTask -TaskPath $taskPath -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings `
     -Principal $principal -Description "vault-runnables: the runner (scripts, servers, jobs) and its tray app. $root" -Force | Out-Null
@@ -45,6 +47,7 @@ $wAction = New-ScheduledTaskAction -Execute "powershell.exe" `
 $wTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
 $wSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+$wSettings.Priority = 4
 $wPrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
 Register-ScheduledTask -TaskPath $taskPath -TaskName $watchName -Action $wAction -Trigger $wTrigger -Settings $wSettings `
     -Principal $wPrincipal -Description "vault-runnables: restarts the runner when it died or stopped answering. Pause: create %ProgramData%\VaultWares\runnables\watchdog.off. $root" -Force | Out-Null
