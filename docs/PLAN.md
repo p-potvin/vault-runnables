@@ -132,6 +132,15 @@ console is headless, so the error was lost. No run started or ended in the 15 mi
   to reset), both remembered. Amber rows listen on all interfaces (0.0.0.0 / [::]), reachable from the LAN.
 - **Statistics:** the day tooltip sits beside the bar inside the chart, so it no longer clips at the top.
 
+### v0.5.2 (Wed 09 Dec 2026): one run per runnable, however many triggers fire at once
+
+- **No second copy while a start waits on its dependencies:** after the reboot of Wed 09 Dec 2026 12:08Z the login
+  trigger and "runner restart" both started vault-qbit while it waited for its dependency. Both spawned; the copy that
+  lost port 8092 crashed, its close handler removed the winner from the live runs, and every restart then failed
+  against the untracked winner (it looked like a stranger on 8092: vault-qbit runs on vault-inference's venv). A start
+  is now recorded before its first wait, so another trigger sees it (`isRunning` counts it; a job is recorded as
+  skipped), and a run that ends removes only its own entry. Tests: `runner/src/test/supervisor.test.ts`.
+
 ### Next (in order)
 
 1. **Install:** `scripts\Register-Runnables.ps1 -Start` (elevated), then the import checklist. Not done in the

@@ -25,17 +25,25 @@ interface Live {
   done: Promise<Outcome>;
 }
 
+export interface StartResult { ok: boolean; runId?: number; reason?: string }
+
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 60);
 
 export class Supervisor {
   readonly live = new Map<number, Live>();
   private crashes = new Map<number, number[]>();
   private restartTimers = new Map<number, NodeJS.Timeout>();
+  // starts still waiting for their dependencies: a second trigger in that window must not start a second copy.
+  // Tue 09 Dec 2026 12:08Z: after a reboot the login trigger and "runner restart" both started vault-qbit while it
+  // waited on its dependency; the copy that lost the port crashed, its close handler removed the winner from `live`,
+  // and every restart then collided with the untracked winner.
+  private starting = new Map<number, Promise<StartResult>>();
   readonly blocked = new Set<number>();          // crash-looping servers, held until started by hand
 
   constructor(private store: Store) {}
 
-  isRunning(id: number): boolean { return this.live.has(id); }
+  /** Running, or starting (waiting for its dependencies). */
+  isRunning(id: number): boolean { return this.live.has(id) || this.starting.has(id); }
 
   /** After an edit: a crash-loop hold and a pending restart are cleared (the new settings decide). */
   reset(id: number): void {
@@ -68,20 +76,38 @@ export class Supervisor {
   }
 
   /** Start a runnable. A job already running is not started twice (the attempt is recorded as skipped). */
-  async start(id: number, trigger: string, depth = 0): Promise<{ ok: boolean; runId?: number; reason?: string }> {
+  async start(id: number, trigger: string, depth = 0): Promise<StartResult> {
+    // everything up to `this.starting.set` runs without an await, so two starts cannot both get past the checks
     const r = this.store.runnable(id);
     if (!r) return { ok: false, reason: "no such runnable" };
     // disabled: triggers, restarts and dependencies do not start it; Run now (manual) still does
     if (!r.enabled && trigger !== "manual") return { ok: false, reason: "disabled" };
-    if (this.live.has(id)) {
+    const pending = this.starting.get(id);
+    if (this.live.has(id) || pending) {
       if (r.kind === "job" && trigger !== "manual") {
         const runId = this.store.startRun(id, trigger, "");
         this.store.endRun(runId, "skipped", null, 0, "still running from an earlier trigger");
+      }
+      if (pending) {
+        await pending;                                     // the caller sees the run the earlier start made
+        const l = this.live.get(id);
+        return l ? { ok: false, runId: l.runId, reason: "already running" } : { ok: false, reason: "already starting" };
       }
       return { ok: false, reason: "already running" };
     }
     if (trigger === "manual") this.blocked.delete(id);
     this.clearRestart(id);
+    const p = this.startAfterDependencies(r, trigger, depth);
+    this.starting.set(id, p);
+    try {
+      return await p;
+    } finally {
+      this.starting.delete(id);
+    }
+  }
+
+  private async startAfterDependencies(r: Runnable, trigger: string, depth: number): Promise<StartResult> {
+    const id = r.id;
 
     // dependencies first: servers must be up (their port listening when they declare one), jobs must succeed
     if (depth < 4) {
@@ -93,11 +119,8 @@ export class Supervisor {
           if (dep.port) await waitForPort(dep.port, 60_000);
         } else {
           let outcome: Outcome | undefined;
-          if (this.live.has(depId)) outcome = await this.live.get(depId)!.done;
-          else {
-            const s = await this.start(depId, `dependency of ${r.name}`, depth + 1);
-            if (s.ok) outcome = await this.live.get(depId)?.done;
-          }
+          if (!this.live.has(depId)) await this.start(depId, `dependency of ${r.name}`, depth + 1);
+          outcome = await this.live.get(depId)?.done;      // also when another trigger was already starting it
           if (outcome && outcome !== "ok") {
             const runId = this.store.startRun(id, trigger, "");
             this.store.endRun(runId, "skipped", null, 0, `dependency ${dep.name} ended ${outcome}`);
@@ -110,7 +133,9 @@ export class Supervisor {
     return this.spawnRun(r, trigger);
   }
 
-  private spawnRun(r: Runnable, trigger: string): { ok: boolean; runId?: number; reason?: string } {
+  private spawnRun(r: Runnable, trigger: string): StartResult {
+    const already = this.live.get(r.id);
+    if (already) return { ok: false, runId: already.runId, reason: "already running" };
     const dir = join(LOGS, `${r.id}-${safe(r.name)}`);
     mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -171,7 +196,7 @@ export class Supervisor {
       this.write(live, "S", `end: ${outcome}${code !== null ? ` (exit ${code})` : ""}`);
       live.log.end();
       this.store.endRun(runId, outcome, code, live.bytes, note);
-      this.live.delete(r.id);
+      if (this.live.get(r.id) === live) this.live.delete(r.id);   // only its own entry, never a newer run's
       resolveDone(outcome);
       this.afterExit(r.id, outcome);
       bus.state();
