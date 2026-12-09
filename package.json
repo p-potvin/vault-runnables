@@ -14,7 +14,7 @@
     "runner": "node --no-warnings=ExperimentalWarning dist/runner/main.js",
     "dev:ui": "vite ui",
     "app": "electron .",
-    "test": "node --no-warnings=ExperimentalWarning --test dist/runner/test/"
+    "test": "node --no-warnings=ExperimentalWarning --test \"dist/runner/test/**/*.test.js\""
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
