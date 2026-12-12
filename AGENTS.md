@@ -1,8 +1,8 @@
 # Agent notes — vault-runnables
 
-Read `docs/STATE.md` first (Owner: agents), then `docs/PLAN.md` (design contract and history); update STATE.md
+Read `docs/STATE.md` first (Owner: michael), then `docs/PLAN.md` (design contract and history); update STATE.md
 before you stop. How agents work: vaultwares-docs `instructions/HOW_WE_WORK.md` (open a PR for every change; on this
-repo, merge your own after the 5-minute wait).
+repo, michael reviews and merges every PR: never merge your own).
 
 - **Public repo:** neutral words only in commits, PRs, branch and file names, comments and docs (HOW_WE_WORK §7).
 - **Every other job depends on this runner.** A merge does nothing on the PC until someone builds there
