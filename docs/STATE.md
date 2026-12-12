@@ -1,6 +1,6 @@
 # vault-runnables — state
-Owner: agents
-Last updated: Sat, 12 Dec 2026 14:15 (Claude, cloud session, docs tidy)
+Owner: michael
+Last updated: Sat, 12 Dec 2026 17:52 (Claude, cloud session, owner set to michael)
 
 The design contract, version history and the ordered plan live in `docs/PLAN.md`; this page is the snapshot.
 
@@ -30,6 +30,7 @@ Clopeux-Desktop, in place of Windows scheduled tasks (operator, Sat 28 Nov 2026;
 (none)
 
 ## Decisions on record
+- Sat 12 Dec 2026 (michael): vault-runnables is michael's project. Agents open PRs; he reviews and merges them.
 - Sat 12 Dec 2026 (Claude): CI runs on windows-latest, not Linux: the helper is Windows-only and the runner only runs
   on Windows. The UI is left out of CI until the theme kit can be checked out there.
 - Sat 12 Dec 2026 (Claude): Restore recomputes date-time triggers from now, so time spent archived never shows as
