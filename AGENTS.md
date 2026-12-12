@@ -6,7 +6,8 @@ repo, merge your own after the 5-minute wait).
 
 - **Public repo:** neutral words only in commits, PRs, branch and file names, comments and docs (HOW_WE_WORK §7).
 - **Every other job depends on this runner.** A merge does nothing on the PC until someone builds there
-  (`npm run build`) and restarts the runner; check `/api/health` on `127.0.0.1:8760` after.
+  (`npm run build`) and restarts the runner; check `/api/health` on `127.0.0.1:8760` after, with the
+  `x-runnables-token` header (without it the API answers 401; `scripts/Watch-Runner.ps1` shows how it reads the token).
 - Only two Windows tasks stay enabled: `\VaultWares\Runnables` and `\VaultWares\Runnables Watchdog`. The imported
   tasks are disabled on purpose: never re-enable, delete or "fix" them.
 - The runner's data (`G:\Catalogs\runnables`) is kept forever; never delete runs, logs or samples to save space
