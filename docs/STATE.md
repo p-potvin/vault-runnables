@@ -1,6 +1,6 @@
 # vault-runnables — state
 Owner: agents
-Last updated: Sat, 12 Dec 2026 15:30 (Claude, cloud session, docs tidy)
+Last updated: Sat, 12 Dec 2026 14:15 (Claude, cloud session, docs tidy)
 
 The design contract, version history and the ordered plan live in `docs/PLAN.md`; this page is the snapshot.
 
