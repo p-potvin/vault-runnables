@@ -1,6 +1,6 @@
 # vault-runnables — state
 Owner: agents
-Last updated: Sat, 12 Dec 2026 17:30 (Claude, cloud session)
+Last updated: Sat, 12 Dec 2026 15:30 (Claude, cloud session, docs tidy)
 
 The design contract, version history and the ordered plan live in `docs/PLAN.md`; this page is the snapshot.
 
@@ -15,14 +15,16 @@ Clopeux-Desktop, in place of Windows scheduled tasks (operator, Sat 28 Nov 2026;
 - CI: `.github/workflows/ci.yml` (windows-latest): typecheck, runner tests, helper tests. The UI is not built in CI.
 
 ## In flight
-- v0.6.0: tests in CI, disabled Windows tasks import disabled, the Archived view (branch
-  `claude/project-thread-ge1upx`).
+- None. v0.6.0 (tests in CI, disabled Windows tasks import disabled, the Archived view) merged as #11 on Sat 12 Dec
+  2026; it still has to be built on the PC (Next actions 1).
 
 ## Next actions
 1. On the PC after v0.6.0 merges: rebuild (`npm run build`) and restart the runner, then open Archived once to check
    the list renders with the theme kit (the cloud session could not build the UI).
 2. Graceful stop (PLAN Next 2), run detail chart (Next 3), packaging (Next 6), statistics roll-ups (Next 7).
 3. Dependabot: the vite 5 -> 8 bump is a major; check `npm run build:ui` on the PC before merging it.
+4. D: is back on a new SSD since Fri 11 Dec 2026. The v0.5.0 runnable descriptions that say a runnable touches the
+   failing D: are stale: reword them on the PC (they live in the runner's store, not in this repo).
 
 ## Operator asks
 (none)
