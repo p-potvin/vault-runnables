@@ -1,13 +1,14 @@
 // First-run import of Windows scheduled tasks (operator, Sat 28 Nov 2026): the folders below are listed, the operator
 // ticks what to import, imported tasks are disabled in Windows (never deleted) so they can be switched back on.
 import { execFile } from "node:child_process";
-import { basename, dirname } from "node:path";
+import { win32 } from "node:path";
 import { promisify } from "node:util";
 
 import type { Kind, Repeat, Store, TriggerType } from "./db";
 import { refreshNext } from "./scheduler";
 
 const run = promisify(execFile);
+const { basename, dirname } = win32;          // task paths are Windows paths, whatever the host running the tests
 
 export const IMPORT_PATHS = ["\\", "\\VaultWares\\", "\\tubevision\\", "\\HealthLedger\\", "\\Prom-King QA\\", "\\AutoBackup\\"];
 const SELF = "Runnables";
@@ -22,6 +23,7 @@ export interface Candidate {
   proposal: {
     name: string; project: string; category: string; kind: Kind; script: string; args: string; cwd: string;
     triggers: Array<{ type: TriggerType; start_at: string | null; repeat: Repeat; every: number; days: number }>;
+    enabled: boolean;               // false when the Windows task is disabled: the runnable comes in disabled too
     notes: string[];
   };
   exists: boolean;                  // a runnable with that name exists already
@@ -66,9 +68,12 @@ export function unwrap(execute: string, args: string): { script: string; args: s
     return { script: exe, args: rest, note: "PowerShell without -File: kept as a command" };
   }
   if (/python(w)?(\.exe)?$/i.test(exe)) {
-    const f = rest.match(/^(?:-[A-Za-z]+\s+)*("[^"]+\.py"|\S+\.py)\s*(.*)$/i);
+    // flags before the script, -X / -W with their value ("-X utf8" used to make the whole line a command)
+    const f = rest.match(/^(?:-[XW]\s*\S+\s+|-[A-Za-z]+\s+)*("[^"]+\.pyw?"|\S+\.pyw?)\s*(.*)$/i);
     if (f) return { script: f[1].replace(/^"|"$/g, ""), args: f[2].trim() };
-    return { script: exe, args: rest, note: "python -m module: kept as a command (interpreter + arguments)" };
+    return { script: exe, args: rest, note: /(^|\s)-m\s/.test(rest)
+      ? "python -m module: kept as a command (interpreter + arguments)"
+      : "python without a .py script: kept as a command (interpreter + arguments)" };
   }
   if (/cmd(\.exe)?$/i.test(exe)) {
     const f = rest.match(/\/c\s+("[^"]+\.(?:bat|cmd)"|\S+\.(?:bat|cmd))\s*(.*)$/i);
@@ -121,6 +126,26 @@ function mapTriggers(trigs: any[], limit: string, notes: string[]) {
   return out;
 }
 
+/** What one Windows task (as the PowerShell above lists it) would become. `names`: existing runnables, lower case. */
+export function toCandidate(t: any, names: Set<string>): Candidate {
+  const notes: string[] = [];
+  const u = unwrap(t.execute, t.arguments);
+  if (u.note) notes.push(u.note);
+  const triggers = mapTriggers(t.triggers, t.limit, notes);
+  const noLimit = !t.limit || t.limit === "PT0S";
+  const kind: Kind = noLimit && triggers.some((x) => x.type === "login") ? "server" : "job";
+  const folder = String(t.folder).replace(/^\\|\\$/g, "") || "Root";
+  // a task switched off in Windows stays switched off here (found Sun 29 Nov 2026: five came in enabled)
+  const enabled = String(t.state) !== "Disabled";
+  if (!enabled) notes.push("disabled in Windows: imported disabled");
+  return {
+    path: t.path, state: t.state, description: t.description, execute: t.execute, arguments: t.arguments,
+    workingDirectory: t.workingDirectory, exists: names.has(String(t.name).toLowerCase()),
+    proposal: { name: t.name, project: projectOf(u.script), category: folder, kind, script: u.script, args: u.args,
+      cwd: t.workingDirectory || "", triggers, enabled, notes },
+  };
+}
+
 export async function scan(store: Store): Promise<Candidate[]> {
   const res = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", PS],
     { windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
@@ -128,25 +153,19 @@ export async function scan(store: Store): Promise<Candidate[]> {
   const list: any[] = Array.isArray(raw) ? raw : [raw];
   const names = new Set(store.runnables(true).map((r) => r.name.toLowerCase()));
   return list.filter((t) => t.name !== SELF && !/^(Microsoft|OneDrive|MicrosoftEdge|GoogleUpdate|NvTm|NVIDIA)/i.test(t.name))
-    .map((t) => {
-      const notes: string[] = [];
-      const u = unwrap(t.execute, t.arguments);
-      if (u.note) notes.push(u.note);
-      const triggers = mapTriggers(t.triggers, t.limit, notes);
-      const noLimit = !t.limit || t.limit === "PT0S";
-      const kind: Kind = noLimit && triggers.some((x) => x.type === "login") ? "server" : "job";
-      const folder = String(t.folder).replace(/^\\|\\$/g, "") || "Root";
-      return {
-        path: t.path, state: t.state, description: t.description, execute: t.execute, arguments: t.arguments,
-        workingDirectory: t.workingDirectory, exists: names.has(String(t.name).toLowerCase()),
-        proposal: { name: t.name, project: projectOf(u.script), category: folder, kind, script: u.script, args: u.args,
-          cwd: t.workingDirectory || "", triggers, notes },
-      };
-    });
+    .map((t) => toCandidate(t, names));
+}
+
+/** Switch a Windows task off (never delete it), so the runner is the only one that starts it. */
+async function disableWindowsTask(folder: string, name: string): Promise<void> {
+  await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    `Disable-ScheduledTask -TaskPath '${folder.replace(/'/g, "''")}' -TaskName '${name.replace(/'/g, "''")}' | Out-Null`],
+    { windowsHide: true });
 }
 
 /** Create the chosen runnables and disable their Windows tasks. Returns what was done, task by task. */
-export async function apply(store: Store, picks: Candidate[]): Promise<Array<{ path: string; ok: boolean; message: string }>> {
+export async function apply(store: Store, picks: Candidate[], disableTask = disableWindowsTask)
+  : Promise<Array<{ path: string; ok: boolean; message: string }>> {
   const out: Array<{ path: string; ok: boolean; message: string }> = [];
   for (const c of picks) {
     const p = c.proposal;
@@ -154,13 +173,13 @@ export async function apply(store: Store, picks: Candidate[]): Promise<Array<{ p
       const id = store.saveRunnable({ ...p, description: c.description, source: c.path });
       store.setTriggers(id, p.triggers.map((t) => ({ ...t, enabled: true, next_at: null })));
       refreshNext(store, id);
+      const enabled = p.enabled ?? c.state !== "Disabled";
+      if (!enabled) store.setEnabled(id, false);
       const folder = c.path.slice(0, c.path.lastIndexOf("\\") + 1);
       const name = c.path.slice(c.path.lastIndexOf("\\") + 1);
-      await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-        `Disable-ScheduledTask -TaskPath '${folder.replace(/'/g, "''")}' -TaskName '${name.replace(/'/g, "''")}' | Out-Null`],
-        { windowsHide: true });
-      store.event("import", `imported ${c.path}; the Windows task is disabled`, id);
-      out.push({ path: c.path, ok: true, message: "imported, Windows task disabled" });
+      await disableTask(folder, name);
+      store.event("import", `imported ${c.path}${enabled ? "" : " (disabled, as it was in Windows)"}; the Windows task is disabled`, id);
+      out.push({ path: c.path, ok: true, message: enabled ? "imported, Windows task disabled" : "imported disabled, as it was in Windows" });
     } catch (e: any) {
       out.push({ path: c.path, ok: false, message: String(e?.message ?? e) });
     }

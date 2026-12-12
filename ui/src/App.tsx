@@ -6,6 +6,7 @@ import { Button, Modal, Toasts, useToasts } from "@vwsq/react";
 import { IconBarChart, IconCalendar, IconClose, IconHistory, IconList, IconMaximize, IconMinimize, IconNetwork, IconPlus, IconRestore } from "@vwsq/react";
 
 import { Action, api, bridge, Runnable } from "./api";
+import { ArchivedDialog } from "./components/ArchivedDialog";
 import { ConsolePanel } from "./components/ConsolePanel";
 import { ImportDialog } from "./components/ImportDialog";
 import { Wordmark } from "./components/Logo";
@@ -77,7 +78,9 @@ export function App() {
   }, [push]);
 
   const [moving, setMoving] = useState<Runnable | null>(null);
-  const [deleting, setDeleting] = useState<Runnable | null>(null);
+  // from a row, or from the Archived view (which opens again once the delete is answered)
+  const [deleting, setDeleting] = useState<{ id: number; name: string; fromArchive?: boolean } | null>(null);
+  const [archived, setArchived] = useState(false);
   const command = useCallback((r: Runnable, c: RowCommand) => {
     if (c === "schedule") return setEditing({ runnable: r, focus: "schedule" });
     if (c === "edit") return setEditing({ runnable: r });
@@ -115,7 +118,7 @@ export function App() {
 
       <main className="rn-main">
         {tab === "runnables" && <Runnables state={state} selected={selected} onSelect={setSelected} onCommand={command}
-          onImport={() => setImporting(true)} up={up} />}
+          onImport={() => setImporting(true)} onArchived={() => setArchived(true)} up={up} />}
         {tab === "recent" && <Recent state={state} onSelect={(id) => setSelected(id)} />}
         {tab === "scheduled" && <Scheduled state={state} onSelect={(id) => setSelected(id)} />}
         {tab === "ports" && <Ports />}
@@ -130,14 +133,19 @@ export function App() {
         onDone={(n) => { setImporting(false); push(`${n} runnable(s) imported; their Windows tasks are disabled`, "success"); }} />}
       {moving && <MoveDialog r={moving} all={state} onClose={() => setMoving(null)}
         onDone={(cat) => { setMoving(null); push(`${moving.name} moved to ${cat}`, "success"); }} />}
+      {archived && <ArchivedDialog onClose={() => setArchived(false)}
+        onRestored={(r) => { setSelected(r.id); push(`${r.name} restored to ${r.category}`, "success"); }}
+        onDelete={(r) => { setArchived(false); setDeleting({ id: r.id, name: r.name, fromArchive: true }); }} />}
       {deleting && (
-        <Modal open size="sm" title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)} footer={<>
-          <Button onClick={() => setDeleting(null)}>Cancel</Button>
+        <Modal open size="sm" title={`Delete ${deleting.name}?`}
+          onClose={() => { setDeleting(null); if (deleting.fromArchive) setArchived(true); }} footer={<>
+          <Button onClick={() => { setDeleting(null); if (deleting.fromArchive) setArchived(true); }}>Cancel</Button>
           <Button variant="danger" onClick={() => {
             const r = deleting;
             setDeleting(null);
             if (selected === r.id) setSelected(null);
-            api.del(`/runnables/${r.id}`).then(() => push(`${r.name} deleted`, "success")).catch((e) => push(e.message, "error"));
+            api.del(`/runnables/${r.id}`).then(() => push(`${r.name} deleted`, "success")).catch((e) => push(e.message, "error"))
+              .finally(() => { if (r.fromArchive) setArchived(true); });
           }}>Delete permanently</Button>
         </>}>
           <p>This removes the runnable, its schedule, and its run history and statistics. It cannot be undone. Its log

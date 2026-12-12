@@ -1,0 +1,34 @@
+# Tests on every push and pull request, on Windows like the PC that runs the runner.
+# The UI is not built here: it reads the theme kit from a vaultwares-themes checkout beside this repo.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Runner and app typecheck, runner build
+        run: |
+          npx tsc -p app --noEmit
+          npm run build:runner
+      - name: Runner tests (node:test)
+        run: npm test
+      - name: Helper tests (cargo)
+        working-directory: helper
+        run: cargo test
