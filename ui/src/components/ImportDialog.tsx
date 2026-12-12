@@ -9,7 +9,8 @@ import { api } from "../api";
 interface Candidate {
   path: string; state: string; description: string; execute: string; arguments: string; exists: boolean;
   proposal: { name: string; project: string; category: string; kind: string; script: string; args: string; cwd: string;
-    triggers: Array<{ type: string; start_at: string | null; repeat: string; every: number; days: number }>; notes: string[] };
+    triggers: Array<{ type: string; start_at: string | null; repeat: string; every: number; days: number }>; enabled: boolean;
+    notes: string[] };
 }
 
 const trig = (t: Candidate["proposal"]["triggers"][number]) => {

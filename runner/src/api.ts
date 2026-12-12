@@ -135,10 +135,24 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
     }],
     ["POST", /^\/api\/runnables\/(\d+)\/archive$/, async (m, _q, b) => {
       const id = Number(m[1]);
+      const r = store.runnable(id);
+      if (!r) throw new HttpError(404, "no such runnable");
+      const archived = b.archived !== false;
       await sup.stop(id);
-      store.archive(id, b.archived !== false);
+      store.archive(id, archived);
+      if (!archived) {
+        // its schedule moved on while it was archived: no "missed" start for the time it spent there
+        refreshNext(store, id);
+        store.event("restored", `${r.name} restored from the archive`, id);
+      }
       bus.state();
-      return { id };
+      return { id, archived };
+    }],
+    // the archive: runnables set aside with their runs and logs kept, for the Archived view to restore
+    ["GET", /^\/api\/archived$/, () => {
+      const last = store.lastRuns();
+      return store.runnables(true).filter((r) => r.archived)
+        .map((r) => ({ ...r, last_run: last.get(r.id) ?? null }));
     }],
     ["POST", /^\/api\/runnables\/(\d+)\/enabled$/, async (m, _q, b) => {
       const id = Number(m[1]);

@@ -1,7 +1,10 @@
 // From "script to run" to a program and a command-line tail. The operator only gives the script; how it is launched
 // (PowerShell flags, which Python) is decided here, so the form never shows it.
 import { existsSync } from "node:fs";
-import { dirname, extname, join } from "node:path";
+import { win32 } from "node:path";
+
+// Windows paths whatever the host (the runner only runs on Windows; the tests in CI may not)
+const { dirname, extname, join } = win32;
 
 export interface Launch { program: string; args: string; cwd: string }
 

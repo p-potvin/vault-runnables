@@ -30,9 +30,9 @@ export function statusSignal(r: Runnable): { signal: Signal; live: boolean; labe
 
 export type RowCommand = Action | "schedule" | "edit" | "move" | "archive" | "delete";
 
-export function Runnables({ state, selected, onSelect, onCommand, onImport, up }: {
+export function Runnables({ state, selected, onSelect, onCommand, onImport, onArchived, up }: {
   state: Runnable[]; selected: number | null; onSelect: (id: number) => void;
-  onCommand: (r: Runnable, c: RowCommand) => void; onImport: () => void; up: boolean | null;
+  onCommand: (r: Runnable, c: RowCommand) => void; onImport: () => void; onArchived: () => void; up: boolean | null;
 }) {
   const [q, setQ] = useState("");
   const [collapsed, setCollapsed] = useState(loadCollapsed);
@@ -66,7 +66,10 @@ export function Runnables({ state, selected, onSelect, onCommand, onImport, up }
         <p>{up === false
           ? "Start it with scripts\\Register-Runnables.ps1 (once), or run the Windows task \\VaultWares\\Runnables."
           : "Import your Windows scheduled tasks, or create a runnable with New runnable."}</p>
-        {up !== false && <button className="rn-btn" onClick={onImport}><IconDownload size={14} />Import Windows tasks</button>}
+        {up !== false && <div className="rn-inline">
+          <button className="rn-btn" onClick={onImport}><IconDownload size={14} />Import Windows tasks</button>
+          <button className="rn-btn rn-btn--quiet" onClick={onArchived}><IconArchive size={14} />Archived</button>
+        </div>}
       </div>
     );
   }
@@ -102,6 +105,7 @@ export function Runnables({ state, selected, onSelect, onCommand, onImport, up }
           {state.some((r) => !r.enabled) ? ` · ${state.filter((r) => !r.enabled).length} disabled` : ""}</span>
         <button className="rn-btn rn-btn--quiet" onClick={() => setAll(!allOpen)}>{allOpen ? "Collapse all" : "Expand all"}</button>
         <button className="rn-btn rn-btn--quiet" onClick={onImport}><IconDownload size={14} />Import Windows tasks</button>
+        <button className="rn-btn rn-btn--quiet" onClick={onArchived}><IconArchive size={14} />Archived</button>
       </div>
       {groups.map(([cat, rows]) => {
         const open = !collapsed.has(cat) || !!q;

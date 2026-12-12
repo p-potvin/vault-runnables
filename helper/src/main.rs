@@ -156,3 +156,22 @@ fn main() {
         _ => die("usage: runnables-spawn run --job <name> --parent <pid> --cwd <dir> --program <exe> [--args <raw>] | stats <job>..."),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::arg;
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn arg_reads_the_value_after_its_name() {
+        let a = v(&["--job", "vr-1", "--args", "/c exit 7", "--program", "cmd.exe"]);
+        assert_eq!(arg(&a, "--job").as_deref(), Some("vr-1"));
+        assert_eq!(arg(&a, "--args").as_deref(), Some("/c exit 7"));
+        assert_eq!(arg(&a, "--program").as_deref(), Some("cmd.exe"));
+        assert_eq!(arg(&a, "--cwd"), None);
+        assert_eq!(arg(&v(&["--job"]), "--job"), None, "a name with no value is missing");
+    }
+}

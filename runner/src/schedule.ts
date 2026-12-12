@@ -56,8 +56,10 @@ export function nextFire(t: Pick<Trigger, "type" | "start_at" | "repeat" | "ever
       return null;
     }
     case "monthly": {
+      // counted from the start each time, so a start on the 31st is the 28th in February and the 31st again in March
+      let k = 0;
       let d = new Date(start);
-      while (d <= after) d = addMonths(d, every);
+      while (d <= after) d = addMonths(start, ++k * every);
       return d;
     }
   }

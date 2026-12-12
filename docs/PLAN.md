@@ -76,7 +76,7 @@ PowershellScope).
 
 **Disabled to match Windows** (the import does not record a task's earlier state; inferred from last run times and
 STATE): Catalog Sync OpenLibrary, Catalog Browse Indexes, PK Wallpaper Sync, TechOracle-LocalTick, Start tailscale.
-To do: the importer should copy a disabled task's state into `enabled`.
+Done in v0.6.0: the importer copies a disabled task's state into `enabled`.
 
 ### v0.3.0 (Sun 29 Nov 2026)
 
@@ -141,15 +141,35 @@ console is headless, so the error was lost. No run started or ended in the 15 mi
   is now recorded before its first wait, so another trigger sees it (`isRunning` counts it; a job is recorded as
   skipped), and a run that ends removes only its own entry. Tests: `runner/src/test/supervisor.test.ts`.
 
+### v0.6.0 (Sat 12 Dec 2026, cloud session): tests in CI, disabled tasks stay disabled, the Archived view
+
+- **Tests in CI** (Next 5, done): `.github/workflows/ci.yml` runs on `windows-latest` for every push to `main` and
+  every PR: app typecheck, runner build, `npm test` (`node:test`: `schedule.test.ts`, `importer.test.ts`,
+  `command.test.ts`, `supervisor.test.ts`) and `cargo test` in `helper/` (the exit code comes back, a missing
+  `--program` is 125, and ending the helper ends helper -> cmd -> ping). The UI is not built in CI: it reads the theme
+  kit from a `vaultwares-themes` checkout beside the repo.
+- **Importer keeps a disabled task disabled** (the v0.2.0 "To do", done): a Windows task whose state is Disabled is
+  proposed with `enabled: false` (and a note in the checklist) and created as a disabled runnable; its triggers are
+  kept and held, like any disabled runnable. Its Windows task is still disabled, never deleted.
+- **Archived runnables** (Next 4, done): an **Archived** button on the Runnables toolbar (and on the empty page) opens
+  the list (`GET /api/archived`: category, kind, project, when it was archived, last run). **Restore** puts it back
+  (`POST /api/runnables/:id/archive {archived: false}`); its date-time triggers are recomputed from now, so the time
+  it spent archived is not reported as missed starts; an event "restored" is recorded. **Delete…** goes through the
+  usual confirmation and returns to the list.
+- **Found by the new tests and fixed:** a monthly trigger that started on the 29th-31st drifted to the 28th for good
+  after February (each step started from the clamped date; now counted from the start); `python -X utf8 x.py` (and
+  `-W <value>`) was imported as a command instead of the script, and every python line without a `.py` was labelled
+  "-m module". `command.ts` and the importer read paths as Windows paths whatever the host (`path.win32`), so the
+  tests run anywhere; no change on Windows.
+
 ### Next (in order)
 
-1. **Install:** `scripts\Register-Runnables.ps1 -Start` (elevated), then the import checklist. Not done in the
-   first session: it disables Windows tasks, so it is the operator's step.
+1. **Install:** done (the operator ran the import on Sun 29 Nov 2026).
 2. **Graceful stop:** send Ctrl+Break (console apps) / WM_CLOSE, wait a per-runnable grace period, then kill the job.
    Today Stop kills at once (fine for the current servers, which keep their state in SQLite).
 3. **Run detail:** CPU / RAM / GPU chart over one run (the samples are stored), in the console header or Recent.
-4. **Archived runnables:** a view to restore them (the API supports `archived: false`).
-5. **Tests in CI:** `node:test` for `schedule.nextFire`, `importer.unwrap`, `command.launchFor`; a helper test.
+4. ~~Archived runnables~~: done in v0.6.0.
+5. ~~Tests in CI~~: done in v0.6.0.
 6. **Packaging:** electron-builder installer and a real icon asset (today the tray icon is drawn at runtime).
 7. **Statistics, later:** per-project roll-ups, a calendar heat map of failures, export to CSV.
 
