@@ -68,9 +68,15 @@ export function unwrap(execute: string, args: string): { script: string; args: s
     return { script: exe, args: rest, note: "PowerShell without -File: kept as a command" };
   }
   if (/python(w)?(\.exe)?$/i.test(exe)) {
-    // flags before the script, -X / -W with their value ("-X utf8" used to make the whole line a command)
-    const f = rest.match(/^(?:-[XW]\s*\S+\s+|-[A-Za-z]+\s+)*("[^"]+\.pyw?"|\S+\.pyw?)\s*(.*)$/i);
-    if (f) return { script: f[1].replace(/^"|"$/g, ""), args: f[2].trim() };
+    // flags before the script, -X / -W with their value ("-X utf8" used to make the whole line a command); read one
+    // token at a time rather than with one regex, which backtracks exponentially on a long run of flags
+    let tail = rest;
+    for (let m = tail.match(/^(-\S+)\s+/); m && !/^-[mc]$/.test(m[1]); m = tail.match(/^(-\S+)\s+/)) {
+      tail = tail.slice(m[0].length);
+      if (/^-[XW]$/.test(m[1])) tail = tail.replace(/^\S+\s*/, "");
+    }
+    const f = tail.match(/^("[^"]+\.pyw?"|\S+\.pyw?)(?:\s+(.*))?$/i);
+    if (f) return { script: f[1].replace(/^"|"$/g, ""), args: (f[2] ?? "").trim() };
     return { script: exe, args: rest, note: /(^|\s)-m\s/.test(rest)
       ? "python -m module: kept as a command (interpreter + arguments)"
       : "python without a .py script: kept as a command (interpreter + arguments)" };

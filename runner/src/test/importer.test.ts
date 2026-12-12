@@ -35,6 +35,11 @@ test("python: the .py after its flags; -m is kept as a command", () => {
   assert.equal(m.args, "-m http.server 8000");
   assert.match(m.note!, /-m module/);
   assert.deepEqual(unwrap("python.exe", "-W ignore C:\\a\\gui.pyw"), { script: "C:\\a\\gui.pyw", args: "" });
+  assert.deepEqual(unwrap("python.exe", "-Xutf8 -B s.py"), { script: "s.py", args: "" }, "-X glued to its value");
+  // a long run of flags and no script returns at once (CodeQL: the old regex backtracked exponentially here)
+  const t0 = Date.now();
+  assert.equal(unwrap("python.exe", "-wa ".repeat(5000) + "x").script, "python.exe");
+  assert.ok(Date.now() - t0 < 1000);
 });
 
 test("cmd /c a batch file; anything else as is", () => {
