@@ -324,6 +324,10 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
 
   // a server's uptime and the port dots change without events: refresh listeners every 10 s
   setInterval(() => { try { bus.state(); } catch (e) { noteProblem("state broadcast", e); } }, 10_000);
+  // Keep idle sockets open longer than the app's fetch pool keeps them (undici: 4 s), so the runner is never the one
+  // closing a socket the app is about to reuse (the ECONNRESET of THOUGHTS 14-Dec).
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   server.listen(port, host);
   return server;
 }
