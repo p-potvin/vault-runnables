@@ -30,6 +30,28 @@ export function statusSignal(r: Runnable): { signal: Signal; live: boolean; labe
 
 export type RowCommand = Action | "schedule" | "edit" | "move" | "archive" | "delete";
 
+/** Every action on a runnable, for its right-click menu (Runnables rows, Recent rows). `run(c)` makes the
+ *  handler for command `c`. */
+export function runnableMenuEntries(r: Runnable, run: (c: RowCommand) => () => void): MenuEntry[] {
+  const running = r.status === "running" || r.status === "stopping";
+  return [
+    { heading: r.name },
+    { label: "Run now", icon: <IconPlay size={14} />, onSelect: run("start") },
+    ...(running ? [{ label: "Stop this run", icon: <IconStop size={14} />, onSelect: run("stop") }] : []),
+    ...(running && r.kind === "server" ? [{ label: "Restart", icon: <IconRefresh size={14} />, onSelect: run("restart") }] : []),
+    r.enabled
+      ? { label: "Disable", icon: <IconPower size={14} />, onSelect: run("disable") }
+      : { label: "Enable", icon: <IconPower size={14} />, onSelect: run("enable") },
+    "separator",
+    { label: "Schedule…", icon: <IconCalendar size={14} />, onSelect: run("schedule") },
+    { label: "Edit…", icon: <IconEdit size={14} />, onSelect: run("edit") },
+    { label: "Move to category…", icon: <IconFolder size={14} />, onSelect: run("move") },
+    "separator",
+    { label: "Archive", icon: <IconArchive size={14} />, onSelect: run("archive") },
+    { label: "Delete…", icon: <IconTrash size={14} />, danger: true, onSelect: run("delete") },
+  ];
+}
+
 export function Runnables({ state, selected, onSelect, onCommand, onImport, onArchived, up }: {
   state: Runnable[]; selected: number | null; onSelect: (id: number) => void;
   onCommand: (r: Runnable, c: RowCommand) => void; onImport: () => void; onArchived: () => void; up: boolean | null;
@@ -75,26 +97,8 @@ export function Runnables({ state, selected, onSelect, onCommand, onImport, onAr
   }
 
   const openMenu = (r: Runnable, x: number, y: number) => { onSelect(r.id); setMenu({ r, x, y }); };
-  const entries = (r: Runnable): MenuEntry[] => {
-    const running = r.status === "running" || r.status === "stopping";
-    const run = (c: RowCommand) => () => { setMenu(null); onCommand(r, c); };
-    return [
-      { heading: r.name },
-      { label: "Run now", icon: <IconPlay size={14} />, onSelect: run("start") },
-      ...(running ? [{ label: "Stop this run", icon: <IconStop size={14} />, onSelect: run("stop") }] : []),
-      ...(running && r.kind === "server" ? [{ label: "Restart", icon: <IconRefresh size={14} />, onSelect: run("restart") }] : []),
-      r.enabled
-        ? { label: "Disable", icon: <IconPower size={14} />, onSelect: run("disable") }
-        : { label: "Enable", icon: <IconPower size={14} />, onSelect: run("enable") },
-      "separator",
-      { label: "Schedule…", icon: <IconCalendar size={14} />, onSelect: run("schedule") },
-      { label: "Edit…", icon: <IconEdit size={14} />, onSelect: run("edit") },
-      { label: "Move to category…", icon: <IconFolder size={14} />, onSelect: run("move") },
-      "separator",
-      { label: "Archive", icon: <IconArchive size={14} />, onSelect: run("archive") },
-      { label: "Delete…", icon: <IconTrash size={14} />, danger: true, onSelect: run("delete") },
-    ];
-  };
+  const entries = (r: Runnable): MenuEntry[] =>
+    runnableMenuEntries(r, (c) => () => { setMenu(null); onCommand(r, c); });
 
   return (
     <div className="rn-page">

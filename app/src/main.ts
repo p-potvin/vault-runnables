@@ -6,6 +6,7 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, nativeImage, Notification, screen, shell, Tray } from "electron";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { networkCode, shouldRetry } from "./net";
 
 const API = `http://127.0.0.1:${process.env.RUNNABLES_PORT ?? 8760}/api`;
 const TOKEN_PATH = join(process.env.ProgramData ?? "C:\\ProgramData", "VaultWares", "runnables", "token");
@@ -23,10 +24,19 @@ function token(): string {
 }
 
 async function api(method: string, path: string, body?: unknown): Promise<any> {
-  const res = await fetch(API + path, {
-    method, headers: { "x-runnables-token": token(), "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      res = await fetch(API + path, {
+        method, headers: { "x-runnables-token": token(), "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      break;
+    } catch (e: any) {
+      if (attempt < 3 && shouldRetry(method, e)) { await new Promise((r) => setTimeout(r, 250 * attempt)); continue; }
+      throw new Error(`runner unreachable (${networkCode(e) || e?.message || "fetch failed"}) on ${method} ${path}`);
+    }
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? `${res.status}`);
   return data;

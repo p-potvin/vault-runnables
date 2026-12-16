@@ -119,7 +119,7 @@ export function App() {
       <main className="rn-main">
         {tab === "runnables" && <Runnables state={state} selected={selected} onSelect={setSelected} onCommand={command}
           onImport={() => setImporting(true)} onArchived={() => setArchived(true)} up={up} />}
-        {tab === "recent" && <Recent state={state} onSelect={(id) => setSelected(id)} />}
+        {tab === "recent" && <Recent state={state} onSelect={(id) => setSelected(id)} onCommand={command} />}
         {tab === "scheduled" && <Scheduled state={state} onSelect={(id) => setSelected(id)} />}
         {tab === "ports" && <Ports />}
         {tab === "statistics" && <Statistics />}
