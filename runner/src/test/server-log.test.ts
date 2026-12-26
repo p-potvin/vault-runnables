@@ -22,7 +22,7 @@ test("patterns find dated files, newest first; variables are expanded; a missing
   const b = put("web-02.log", "b\n", 2);
   put("web-02.txt", "not a log\n", 3);
   process.env.RN_TEST_LOGS = dir;
-  assert.deepEqual((await findLogs(["%RN_TEST_LOGS%\\web-*.log".replace("\\", "/")])).map((f) => f.path.toLowerCase().slice(-10)), ["web-02.log", "web-01.log"]);
+  assert.deepEqual((await findLogs(["%RN_TEST_LOGS%/web-*.log"])).map((f) => f.path.toLowerCase().slice(-10)), ["web-02.log", "web-01.log"]);
   assert.equal((await findLogs([a, a, b])).length, 2);
   assert.deepEqual(await findLogs([join(dir, "nowhere", "*.log"), join(dir, "none.log")]), []);
 });
