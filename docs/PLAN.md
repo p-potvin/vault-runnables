@@ -162,6 +162,16 @@ console is headless, so the error was lost. No run started or ended in the 15 mi
   "-m module". `command.ts` and the importer read paths as Windows paths whatever the host (`path.win32`), so the
   tests run anywhere; no change on Windows.
 
+### v0.8.0 (Sat, 26 Dec 2026 06:17): a server's own log in the console
+
+- **Console / server log switch** for servers (michael, Sat 26 Dec 2026). Most server scripts send their output to a file
+  of their own, so the run's log held a few launcher lines. A runnable now lists its **Server log files** (Edit window,
+  `log_files`): full paths, `%VARIABLES%`, `*` and `?` in the file name. The newest file is followed, also when a dated
+  log moves on to the next day; an older one can be picked. Search, follow, copy and "open the log file" act on what is shown.
+- **Read only, and only what is listed:** `GET /api/runnables/:id/server-log` (`runner/src/server-log.ts`) reads the end
+  of the file (512 KB), then every 2 s what was added, and only while it is on screen. UTF-16 logs are read too.
+- The switch is greyed out with no file set: such a server's console is its log.
+
 ### Next (in order)
 
 1. **Install:** done (the operator ran the import on Sun 29 Nov 2026).

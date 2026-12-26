@@ -26,6 +26,7 @@ export interface Runnable {
   crash_window_s: number;
   timeout_s: number | null;    // jobs: kill after this long
   notify: boolean;             // Windows notification on failure
+  log_files: string[];         // servers: the log files the server writes itself (server-log.ts)
   archived: boolean;
   enabled: boolean;            // disabled: triggers do not fire (Run now still works)
   source: string | null;       // where it was imported from (a Windows task path), if anywhere
@@ -102,12 +103,14 @@ export class Store {
     // v0.2: a runnable can be disabled (its triggers stay, they just do not fire)
     const cols = (this.db.prepare("PRAGMA table_info(runnables)").all() as any[]).map((c) => c.name);
     if (!cols.includes("enabled")) this.db.exec("ALTER TABLE runnables ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1");
+    // v0.8: the log files a server writes itself
+    if (!cols.includes("log_files")) this.db.exec("ALTER TABLE runnables ADD COLUMN log_files TEXT NOT NULL DEFAULT '[]'");
   }
 
   // --- runnables ---
 
   private toRunnable(r: any): Runnable {
-    return { ...r, env: JSON.parse(r.env || "{}"), depends_on: JSON.parse(r.depends_on || "[]"), notify: !!r.notify,
+    return { ...r, env: JSON.parse(r.env || "{}"), depends_on: JSON.parse(r.depends_on || "[]"), log_files: JSON.parse(r.log_files || "[]"), notify: !!r.notify,
       archived: !!r.archived, enabled: r.enabled === undefined ? true : !!r.enabled };
   }
 
@@ -153,20 +156,20 @@ export class Store {
       args: input.args ?? "", cwd: input.cwd ?? "", port: input.port ?? null, env: JSON.stringify(input.env ?? {}),
       depends_on: JSON.stringify(input.depends_on ?? []), restart_delay_s: input.restart_delay_s ?? 30,
       crash_limit: input.crash_limit ?? 5, crash_window_s: input.crash_window_s ?? 600, timeout_s: input.timeout_s ?? null,
-      notify: input.notify === false ? 0 : 1, source: input.source ?? null,
+      notify: input.notify === false ? 0 : 1, source: input.source ?? null, log_files: JSON.stringify(input.log_files ?? []),
     };
     if (id) {
       this.db.prepare(`UPDATE runnables SET name=?, description=?, project=?, category=?, kind=?, script=?, args=?, cwd=?,
-        port=?, env=?, depends_on=?, restart_delay_s=?, crash_limit=?, crash_window_s=?, timeout_s=?, notify=?, updated_at=?
+        port=?, env=?, depends_on=?, restart_delay_s=?, crash_limit=?, crash_window_s=?, timeout_s=?, notify=?, log_files=?, updated_at=?
         WHERE id=?`).run(v.name, v.description, v.project, v.category, v.kind, v.script, v.args, v.cwd, v.port, v.env,
-        v.depends_on, v.restart_delay_s, v.crash_limit, v.crash_window_s, v.timeout_s, v.notify, t, id);
+        v.depends_on, v.restart_delay_s, v.crash_limit, v.crash_window_s, v.timeout_s, v.notify, v.log_files, t, id);
       return id;
     }
     const r = this.db.prepare(`INSERT INTO runnables (name, description, project, category, kind, script, args, cwd, port,
-      env, depends_on, restart_delay_s, crash_limit, crash_window_s, timeout_s, notify, source, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(v.name, v.description, v.project, v.category, v.kind, v.script,
+      env, depends_on, restart_delay_s, crash_limit, crash_window_s, timeout_s, notify, source, log_files, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(v.name, v.description, v.project, v.category, v.kind, v.script,
       v.args, v.cwd, v.port, v.env, v.depends_on, v.restart_delay_s, v.crash_limit, v.crash_window_s, v.timeout_s, v.notify,
-      v.source, t, t);
+      v.source, v.log_files, t, t);
     return Number(r.lastInsertRowid);
   }
 

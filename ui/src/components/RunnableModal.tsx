@@ -11,7 +11,7 @@ import type { Editing } from "../App";
 type Draft = {
   name: string; description: string; project: string; category: string; kind: Kind; script: string; args: string;
   cwd: string; port: string; env: Array<[string, string]>; depends_on: number[]; restart_delay_s: number;
-  crash_limit: number; crash_window_s: number; timeout_s: string; notify: boolean; triggers: Trigger[];
+  crash_limit: number; crash_window_s: number; timeout_s: string; notify: boolean; log_files: string; triggers: Trigger[];
 };
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -28,7 +28,7 @@ function toDraft(r: Runnable | null): Draft {
     kind: r?.kind ?? "job", script: r?.script ?? "", args: r?.args ?? "", cwd: r?.cwd ?? "",
     port: r?.port ? String(r.port) : "", env: Object.entries(r?.env ?? {}), depends_on: r?.depends_on ?? [],
     restart_delay_s: r?.restart_delay_s ?? 30, crash_limit: r?.crash_limit ?? 5, crash_window_s: r?.crash_window_s ?? 600,
-    timeout_s: r?.timeout_s ? String(r.timeout_s) : "", notify: r?.notify ?? true,
+    timeout_s: r?.timeout_s ? String(r.timeout_s) : "", notify: r?.notify ?? true, log_files: (r?.log_files ?? []).join("\n"),
     triggers: r?.triggers.length ? r.triggers.map((t) => ({ ...t })) : [{ type: "manual", start_at: null, repeat: "none", every: 1, days: 0, enabled: true }],
   };
 }
@@ -73,6 +73,7 @@ export function RunnableModal({ editing, all, onClose, onSaved }: {
         port: d.port ? Number(d.port) : null, env: Object.fromEntries(d.env.filter(([k]) => k.trim())),
         depends_on: d.depends_on, restart_delay_s: Number(d.restart_delay_s), crash_limit: Number(d.crash_limit),
         crash_window_s: Number(d.crash_window_s), timeout_s: d.timeout_s ? Number(d.timeout_s) : null, notify: d.notify,
+        log_files: d.log_files.split("\n").map((x) => x.trim().replace(/^"|"$/g, "")).filter(Boolean),
         triggers: d.triggers.map((t) => ({ ...t, start_at: t.type === "datetime" ? new Date(t.start_at ?? Date.now()).toISOString() : null })),
       };
       const res = r ? await api.put(`/runnables/${r.id}`, body) : await api.post("/runnables", body);
@@ -141,6 +142,12 @@ export function RunnableModal({ editing, all, onClose, onSaved }: {
           <Field label="Timeout" description="seconds; empty = none"><Input mono value={d.timeout_s} onChange={(e) => set("timeout_s", e.target.value.replace(/\D/g, ""))} /></Field>
         )}
       </div>
+
+      {d.kind === "server" && (
+        <Field label="Server log files" description="one per line, for servers that write their own log; %LOCALAPPDATA% and * in the file name work (logs\web-*.log)">
+          <Textarea value={d.log_files} rows={2} spellCheck={false} onChange={(e) => set("log_files", e.target.value)} />
+        </Field>
+      )}
 
       <div ref={schedRef} className="rn-form__section">Schedule</div>
       {d.triggers.map((t, i) => (

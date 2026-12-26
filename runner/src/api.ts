@@ -11,6 +11,7 @@ import { commandLines, isNoise, listening } from "./ports";
 import { HELPER, noteProblem } from "./paths";
 import { describe } from "./schedule";
 import { refreshNext } from "./scheduler";
+import { readServerLog } from "./server-log";
 import { Supervisor } from "./supervisor";
 
 type Handler = (m: RegExpMatchArray, q: URLSearchParams, body: any) => Promise<unknown> | unknown;
@@ -50,7 +51,10 @@ function validate(b: any): Partial<Runnable> & { name: string; script: string } 
   const port = b.port === null || b.port === "" || b.port === undefined ? null : Number(b.port);
   if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new HttpError(400, "port must be 1-65535");
   if (b.kind && !["server", "job"].includes(b.kind)) throw new HttpError(400, "kind is server or job");
-  return { ...b, name, script, port };
+  if (b.log_files !== undefined && !(Array.isArray(b.log_files) && b.log_files.every((x: unknown) => typeof x === "string"))) {
+    throw new HttpError(400, "log_files is a list of paths");
+  }
+  return { ...b, name, script, port, log_files: b.log_files?.map((x: string) => x.trim()).filter(Boolean) };
 }
 
 function triggerInput(list: any[]): Array<Omit<Trigger, "id" | "runnable_id" | "last_fired_at">> {
@@ -193,6 +197,13 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
       const run = store.run(Number(m[1]));
       if (!run) throw new HttpError(404, "no such run");
       return { run, lines: await readLog(run.log_path, Math.min(Number(q.get("tail")) || 2000, 50_000)) };
+    }],
+    // a server's own log files: ?file= one of them (none: the newest), ?at= and ?from= what is already shown
+    ["GET", /^\/api\/runnables\/(\d+)\/server-log$/, (m, q) => {
+      const r = store.runnable(Number(m[1]));
+      if (!r) throw new HttpError(404, "no such runnable");
+      return readServerLog(r.log_files, { pick: q.get("file") || undefined, at: q.get("at") || undefined,
+        from: Number(q.get("from")) || 0, tail: Math.min(Number(q.get("tail")) || 5000, 50_000) });
     }],
     ["GET", /^\/api\/runs\/(\d+)\/samples$/, (m) => store.samples(Number(m[1]))],
     ["GET", /^\/api\/ports$/, async (_m, q) => {
