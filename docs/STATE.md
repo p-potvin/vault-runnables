@@ -1,6 +1,6 @@
 # vault-runnables — state
 Owner: michael
-Last updated: Sat, 12 Dec 2026 17:40 (Claude, cloud session, ownership sweep)
+Last updated: Sat, 26 Dec 2026 06:17 (Claude, server logs in the console, v0.8.0)
 
 The design contract, version history and the ordered plan live in `docs/PLAN.md`; this page is the snapshot.
 
@@ -15,7 +15,10 @@ Clopeux-Desktop, in place of Windows scheduled tasks (operator, Sat 28 Nov 2026;
 - CI: `.github/workflows/ci.yml` (windows-latest): typecheck, runner tests, helper tests. The UI is not built in CI.
 
 ## In flight
-- None. v0.6.0 (tests in CI, disabled Windows tasks import disabled, the Archived view) merged as #11 on Sat 12 Dec
+- **v0.8.0** (branch `claude/server-logs`): the console shows a server's own log files (PLAN v0.8.0). Once merged: build on
+  the PC, restart the runner, then set **Server log files** on the servers whose script writes its own log (about 20 of
+  33: their console holds only the launcher's few lines).
+- v0.6.0 (tests in CI, disabled Windows tasks import disabled, the Archived view) merged as #11 on Sat 12 Dec
   2026; it still has to be built on the PC (Next actions 1).
 
 ## Next actions

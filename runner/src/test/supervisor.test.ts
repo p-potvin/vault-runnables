@@ -9,7 +9,7 @@ import { Supervisor } from "../supervisor";
 function runnable(id: number, extra: Partial<Runnable> = {}): Runnable {
   return {
     id, name: `r${id}`, description: "", project: "", category: "", kind: "server", script: "x.ps1", args: "", cwd: "",
-    port: null, env: {}, depends_on: [], restart_delay_s: 30, crash_limit: 5, crash_window_s: 600, timeout_s: null,
+    port: null, env: {}, depends_on: [], restart_delay_s: 30, crash_limit: 5, crash_window_s: 600, timeout_s: null, log_files: [],
     notify: false, archived: false, enabled: true, source: null, created_at: "", updated_at: "", ...extra,
   };
 }

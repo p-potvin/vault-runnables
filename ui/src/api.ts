@@ -19,9 +19,15 @@ export interface Runnable {
   id: number; name: string; description: string; project: string; category: string; kind: Kind; script: string;
   args: string; cwd: string; port: number | null; env: Record<string, string>; depends_on: number[];
   restart_delay_s: number; crash_limit: number; crash_window_s: number; timeout_s: number | null; notify: boolean;
+  log_files: string[];
   source: string | null; enabled: boolean;
   status: Status; live: { runId: number; started: number; job: string } | null; last_run: Run | null;
   triggers: Trigger[]; next_at: string | null; port_listening: boolean | null;
+}
+/** What a server writes to its own log files (runner/src/server-log.ts). */
+export interface ServerLog {
+  files: Array<{ path: string; size: number; modified: string }>; path: string | null; lines: string[]; partial: string;
+  next: number; reset: boolean;
 }
 export interface LogLine { runId: number; runnableId: number; ts: string; stream: "O" | "E" | "S"; text: string }
 export interface Alert { runnableId: number; name: string; kind: string; message: string }
