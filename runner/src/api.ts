@@ -240,8 +240,7 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
       const days = Number(q.get("days")) || 30;
       const rows = store.db.prepare(`SELECT runnable_id, outcome, (julianday(coalesce(ended_at, ?)) - julianday(started_at)) * 86400 dur,
         cpu_ms, peak_mem FROM runs WHERE started_at >= date('now', ?) AND outcome != 'skipped'`).all(new Date().toISOString(), `-${days} days`) as any[];
-      const samples = store.db.prepare(`SELECT r.runnable_id, avg(s.cpu_pct) cpu, max(s.mem) mem, max(s.gpu_mem) gpu FROM samples s
-        JOIN runs r ON r.id = s.run_id WHERE s.ts >= date('now', ?) GROUP BY r.runnable_id`).all(`-${days} days`) as any[];
+      const samples = store.usage(days);
       const lastOk = store.db.prepare(`SELECT runnable_id, max(ended_at) t FROM runs WHERE outcome = 'ok' GROUP BY runnable_id`).all() as any[];
       return store.runnables().map((r) => {
         const mine = rows.filter((x) => x.runnable_id === r.id);

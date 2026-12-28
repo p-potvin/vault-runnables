@@ -1,6 +1,6 @@
 # vault-runnables — state
 Owner: michael
-Last updated: Sat, 26 Dec 2026 06:17 (Claude, server logs in the console, v0.8.0)
+Last updated: Mon, 28 Dec 2026 (Claude, fast statistics, v0.8.1)
 
 The design contract, version history and the ordered plan live in `docs/PLAN.md`; this page is the snapshot.
 
@@ -15,6 +15,8 @@ Clopeux-Desktop, in place of Windows scheduled tasks (operator, Sat 28 Nov 2026;
 - CI: `.github/workflows/ci.yml` (windows-latest): typecheck, runner tests, helper tests. The UI is not built in CI.
 
 ## In flight
+- **v0.8.1** (branch `claude/fast-statistics`): Statistics reads daily figures instead of every sample (PLAN v0.8.1). Once
+  merged: build on the PC and restart the runner; the old runs are filled in by themselves.
 - **v0.8.0** (branch `claude/server-logs`): the console shows a server's own log files (PLAN v0.8.0). Once merged: build on
   the PC, restart the runner, then set **Server log files** on the servers whose script writes its own log (about 20 of
   33: their console holds only the launcher's few lines).

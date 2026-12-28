@@ -172,6 +172,15 @@ console is headless, so the error was lost. No run started or ended in the 15 mi
   of the file (512 KB), then every 2 s what was added, and only while it is on screen. UTF-16 logs are read too.
 - The switch is greyed out with no file set: such a server's console is its log.
 
+### v0.8.1 (Mon, 28 Dec 2026): Statistics opens at once
+
+- "Per runnable" averaged every resource sample of the period (10.4 million) at each look: 63 s, with the runner answering
+  nothing meanwhile. `usage_days` now keeps, for each run and day, the CPU sum and count and the memory peaks, written with
+  the samples; the section reads those (a few ms, the same figures for all 94 runnables).
+- The runs from before are filled in once after the update, one day of one run at a time, starting a minute after the runner
+  (`Store.fillUsage`; it goes on where it was after a stop). Until it ends, the CPU, RAM and GPU columns are incomplete.
+- The samples of one reading are written in one transaction. They are all kept, as before.
+
 ### Next (in order)
 
 1. **Install:** done (the operator ran the import on Sun 29 Nov 2026).

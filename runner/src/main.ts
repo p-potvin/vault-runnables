@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { startApi } from "./api";
 import { now, Store } from "./db";
 import { DB_PATH, ensureDirs, HOST, noteProblem, PORT, ROOT, stageHelper, token } from "./paths";
-import { startSampler } from "./sampler";
+import { startSampler, startUsageFill } from "./sampler";
 import { startScheduler } from "./scheduler";
 import { Supervisor } from "./supervisor";
 
@@ -58,6 +58,7 @@ async function main() {
 
   startScheduler(store, sup);
   startSampler(store, sup);
+  startUsageFill(store);
 
   // "on login": the runner itself starts at logon, so its login triggers fire once now
   if (loginAlreadyFired) {
