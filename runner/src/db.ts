@@ -85,6 +85,9 @@ CREATE TABLE IF NOT EXISTS samples (
   run_id INTEGER NOT NULL REFERENCES runs(id), ts TEXT NOT NULL, cpu_ms INTEGER, cpu_pct REAL, mem INTEGER,
   procs INTEGER, gpu_mem INTEGER);
 CREATE INDEX IF NOT EXISTS samples_by_run ON samples (run_id, ts);
+CREATE TABLE IF NOT EXISTS usage_days (
+  run_id INTEGER NOT NULL, day TEXT NOT NULL, cpu_n INTEGER NOT NULL, cpu_sum REAL NOT NULL, mem INTEGER, gpu_mem INTEGER,
+  PRIMARY KEY (run_id, day)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, ts TEXT NOT NULL, runnable_id INTEGER, kind TEXT NOT NULL, message TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS events_by_ts ON events (ts);
@@ -92,6 +95,8 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
 
 export const now = (): string => new Date().toISOString();
+
+export interface Sample { runId: number; cpuMs: number; cpuPct: number | null; mem: number; procs: number; gpuMem: number | null }
 
 export class Store {
   readonly db: DatabaseSync;
@@ -127,6 +132,7 @@ export class Store {
     this.db.exec("BEGIN");
     try {
       this.db.prepare("DELETE FROM samples WHERE run_id IN (SELECT id FROM runs WHERE runnable_id = ?)").run(id);
+      this.db.prepare("DELETE FROM usage_days WHERE run_id IN (SELECT id FROM runs WHERE runnable_id = ?)").run(id);
       this.db.prepare("DELETE FROM runs WHERE runnable_id = ?").run(id);
       this.db.prepare("DELETE FROM triggers WHERE runnable_id = ?").run(id);
       this.db.prepare("DELETE FROM events WHERE runnable_id = ?").run(id);
@@ -263,9 +269,55 @@ export class Store {
     return new Map(rows.map((r) => [r.runnable_id, r]));
   }
 
-  addSample(runId: number, cpuMs: number, cpuPct: number | null, mem: number, procs: number, gpuMem: number | null): void {
-    this.db.prepare("INSERT INTO samples (run_id, ts, cpu_ms, cpu_pct, mem, procs, gpu_mem) VALUES (?,?,?,?,?,?,?)")
-      .run(runId, now(), cpuMs, cpuPct, mem, procs, gpuMem);
+  /** One reading of every live run, and each run's day in usage_days, together. */
+  addSamples(list: Sample[], ts = now()): void {
+    if (!list.length) return;
+    const add = this.db.prepare("INSERT INTO samples (run_id, ts, cpu_ms, cpu_pct, mem, procs, gpu_mem) VALUES (?,?,?,?,?,?,?)");
+    const day = this.db.prepare(`INSERT INTO usage_days (run_id, day, cpu_n, cpu_sum, mem, gpu_mem) VALUES (?,?,?,?,?,?)
+      ON CONFLICT (run_id, day) DO UPDATE SET cpu_n = cpu_n + excluded.cpu_n, cpu_sum = cpu_sum + excluded.cpu_sum,
+      mem = max(coalesce(mem, 0), excluded.mem), gpu_mem = coalesce(max(gpu_mem, excluded.gpu_mem), gpu_mem, excluded.gpu_mem)`);
+    this.db.exec("BEGIN");
+    try {
+      for (const s of list) {
+        add.run(s.runId, ts, s.cpuMs, s.cpuPct, s.mem, s.procs, s.gpuMem);
+        day.run(s.runId, ts.slice(0, 10), s.cpuPct === null ? 0 : 1, s.cpuPct ?? 0, s.mem, s.gpuMem);
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /**
+   * usage_days for the runs from before it existed (10 million samples: the statistics averaged them all at each look).
+   * One day of one run a step, so the caller can leave room between steps; false when there is nothing left. A runner
+   * stopped half-way goes on from the same run: a day is counted from its samples again, never added twice.
+   */
+  fillUsage(): boolean {
+    const last = this.meta("usage_fill_to") ?? this.meta("usage_fill_to", String((this.db.prepare("SELECT max(id) id FROM runs").get() as any)?.id ?? 0));
+    const from = Number(this.meta("usage_fill_run") ?? 0);
+    const after = this.meta("usage_fill_day") ?? "";           // the day done last in that run
+    const next = this.db.prepare("SELECT min(ts) ts FROM samples WHERE run_id = ? AND ts > ?").get(from, after && `${after}~`) as any;
+    if (!next?.ts) {
+      const run = this.db.prepare("SELECT min(id) id FROM runs WHERE id > ? AND id <= ?").get(from, Number(last)) as any;
+      if (!run?.id) return false;
+      this.meta("usage_fill_run", String(run.id));
+      this.meta("usage_fill_day", "");
+      return true;
+    }
+    const day = String(next.ts).slice(0, 10);
+    this.db.prepare(`INSERT OR REPLACE INTO usage_days (run_id, day, cpu_n, cpu_sum, mem, gpu_mem)
+      SELECT run_id, ?, count(cpu_pct), total(cpu_pct), max(mem), max(gpu_mem) FROM samples WHERE run_id = ? AND ts >= ? AND ts < ? GROUP BY run_id`)
+      .run(day, from, day, `${day}~`);
+    this.meta("usage_fill_day", day);
+    return true;
+  }
+
+  /** Average CPU, peak memory and peak GPU memory of each runnable over the last days. */
+  usage(days: number): Array<{ runnable_id: number; cpu: number | null; mem: number | null; gpu: number | null }> {
+    return this.db.prepare(`SELECT r.runnable_id, sum(u.cpu_sum) / nullif(sum(u.cpu_n), 0) cpu, max(u.mem) mem, max(u.gpu_mem) gpu
+      FROM usage_days u JOIN runs r ON r.id = u.run_id WHERE u.day >= date('now', ?) GROUP BY r.runnable_id`).all(`-${days} days`) as any[];
   }
 
   samples(runId: number): any[] {

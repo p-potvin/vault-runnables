@@ -50,7 +50,8 @@ function useServerLog(id: number | null, pick: string | null) {
   return log;
 }
 
-export function ConsolePanel({ runnable, onAct }: { runnable: Runnable | null; onAct: (id: number, a: "start" | "stop") => void }) {
+/** `run`: the run picked in Recent; none: the live run, or the latest. */
+export function ConsolePanel({ runnable, run: picked = null, onAct }: { runnable: Runnable | null; run?: number | null; onAct: (id: number, a: "start" | "stop") => void }) {
   const [height, setHeight] = useState(() => Number(localStorage.getItem(H_KEY)) || 280);
   const [collapsed, setCollapsed] = useState(false);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -70,18 +71,20 @@ export function ConsolePanel({ runnable, onAct }: { runnable: Runnable | null; o
   const show = (s: "console" | "server") => { setSource(s); setFollow(true); localStorage.setItem(SOURCE_KEY, s); };
 
   useEffect(() => { setFile(null); }, [runnable?.id]);
+  // one run was asked for: what it printed, not the log file its runs share
+  useEffect(() => { setSource(picked === null && localStorage.getItem(SOURCE_KEY) !== "console" ? "server" : "console"); }, [picked]);
 
   // the runnable's runs; jump to the live run (or the latest) when the selection or the live run changes
   useEffect(() => {
     if (!runnable) { setRuns([]); setRunId(null); setLines([]); return; }
     let gone = false;
-    api.get<Run[]>(`/runs?runnable=${runnable.id}&limit=50`).then((rs) => {
+    api.get<Run[]>(`/runs?runnable=${runnable.id}&limit=${picked === null ? 50 : 300}`).then((rs) => {
       if (gone) return;
       setRuns(rs);
-      setRunId(liveRunId ?? rs[0]?.id ?? null);
+      setRunId(picked ?? liveRunId ?? rs[0]?.id ?? null);
     }).catch(() => undefined);
     return () => { gone = true; };
-  }, [runnable?.id, liveRunId]);
+  }, [runnable?.id, liveRunId, picked]);
 
   useEffect(() => {
     if (runId === null) { setLines([]); return; }

@@ -1,4 +1,4 @@
-// Recently ran, with their results. Wed 16 Dec 2026 (THOUGHTS 14-Dec): a filter box, the header sorts (click, the
+// Recently ran, with their results. The filter is the title bar's. Wed 16 Dec 2026 (THOUGHTS 14-Dec): the header sorts (click, the
 // choice is remembered), and a row's right-click menu has the Runnables actions plus its log and "only this runnable".
 import { useEffect, useMemo, useState } from "react";
 
@@ -39,12 +39,11 @@ function sortValue(r: Run, key: Key, name: (id: number) => string): number | str
   }
 }
 
-export function Recent({ state, onSelect, onCommand }: {
-  state: Runnable[]; onSelect: (id: number) => void; onCommand: (r: Runnable, c: RowCommand) => void;
+export function Recent({ state, q, selectedRun, onSelect, onCommand }: {
+  state: Runnable[]; q: string; selectedRun: number | null; onSelect: (id: number, runId?: number) => void; onCommand: (r: Runnable, c: RowCommand) => void;
 }) {
   const [runs, setRuns] = useState<Run[]>([]);
   const [only, setOnly] = useState<"all" | "problems">("all");
-  const [q, setQ] = useState("");
   const [onlyRunnable, setOnlyRunnable] = useState<number | null>(null);
   const [sort, setSort] = useState(loadSort);
   const [menu, setMenu] = useState<{ run: Run; x: number; y: number } | null>(null);
@@ -98,8 +97,6 @@ export function Recent({ state, onSelect, onCommand }: {
           <button className={only === "all" ? "rn-seg--on" : ""} onClick={() => setOnly("all")}>All runs</button>
           <button className={only === "problems" ? "rn-seg--on" : ""} onClick={() => setOnly("problems")}>Failures only</button>
         </div>
-        <label className="rn-search"><IconSearch size={14} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by runnable, result, trigger, note, exit code" /></label>
         {onlyRunnable !== null && (
           <button className="rn-btn rn-btn--quiet" onClick={() => setOnlyRunnable(null)} title="Show every runnable again">
             Only {name(onlyRunnable)}<IconClose size={12} /></button>
@@ -114,8 +111,8 @@ export function Recent({ state, onSelect, onCommand }: {
           </th>))}</tr></thead>
         <tbody>
           {shown.map((r) => (
-            <tr key={r.id} onClick={() => onSelect(r.runnable_id)}
-              onContextMenu={(e) => { e.preventDefault(); onSelect(r.runnable_id); setMenu({ run: r, x: e.clientX, y: e.clientY }); }}>
+            <tr key={r.id} className={r.id === selectedRun ? "rn-tr--selected" : ""} onClick={() => onSelect(r.runnable_id, r.id)}
+              onContextMenu={(e) => { e.preventDefault(); onSelect(r.runnable_id, r.id); setMenu({ run: r, x: e.clientX, y: e.clientY }); }}>
               <td>{name(r.runnable_id)}</td>
               <td><span className="rn-cell-led"><Led signal={OUTCOME_SIGNAL[r.outcome]} live={r.outcome === "running"} />{r.outcome}</span>
                 {r.note && <div className="rn-dim">{r.note}</div>}</td>

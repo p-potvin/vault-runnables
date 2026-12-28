@@ -11,6 +11,7 @@ import { commandLines, isNoise, listening } from "./ports";
 import { HELPER, noteProblem } from "./paths";
 import { describe } from "./schedule";
 import { refreshNext } from "./scheduler";
+import { coreError } from "./core-error";
 import { readServerLog } from "./server-log";
 import { Supervisor } from "./supervisor";
 
@@ -240,8 +241,7 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
       const days = Number(q.get("days")) || 30;
       const rows = store.db.prepare(`SELECT runnable_id, outcome, (julianday(coalesce(ended_at, ?)) - julianday(started_at)) * 86400 dur,
         cpu_ms, peak_mem FROM runs WHERE started_at >= date('now', ?) AND outcome != 'skipped'`).all(new Date().toISOString(), `-${days} days`) as any[];
-      const samples = store.db.prepare(`SELECT r.runnable_id, avg(s.cpu_pct) cpu, max(s.mem) mem, max(s.gpu_mem) gpu FROM samples s
-        JOIN runs r ON r.id = s.run_id WHERE s.ts >= date('now', ?) GROUP BY r.runnable_id`).all(`-${days} days`) as any[];
+      const samples = store.usage(days);
       const lastOk = store.db.prepare(`SELECT runnable_id, max(ended_at) t FROM runs WHERE outcome = 'ok' GROUP BY runnable_id`).all() as any[];
       return store.runnables().map((r) => {
         const mine = rows.filter((x) => x.runnable_id === r.id);
@@ -275,7 +275,9 @@ export function startApi(store: Store, sup: Supervisor, token: string, host: str
         if (p.type === "run") {
           const r = store.db.prepare(`SELECT r.*, n.name FROM runs r JOIN runnables n ON n.id = r.runnable_id WHERE r.id = ?`).get(p.id) as any;
           if (!r) continue;
-          r.tail = (await readLog(r.log_path, 8)).map((l) => l.text);
+          const log = await readLog(r.log_path, 200);
+          r.core = coreError(log, r);                      // what went wrong, in one line; the raw end of the log under it
+          r.tail = log.slice(-30).map((l) => l.text);
           items.push({ type: "run", ...r });
         } else {
           const e = store.db.prepare(`SELECT e.*, n.name FROM events e LEFT JOIN runnables n ON n.id = e.runnable_id WHERE e.id = ?`).get(p.id) as any;

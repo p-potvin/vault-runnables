@@ -172,6 +172,27 @@ console is headless, so the error was lost. No run started or ended in the 15 mi
   of the file (512 KB), then every 2 s what was added, and only while it is on screen. UTF-16 logs are read too.
 - The switch is greyed out with no file set: such a server's console is its log.
 
+### v0.9.0 (Mon, 28 Dec 2026): selected rows, one filter, group by, the core error
+
+- **Selected row** coloured in Recent (the run clicked, not every run of that runnable) and Scheduled. A run clicked in
+  Recent opens in the console, on what that run printed.
+- **Filter** in the title bar, for Runnables, Recent, Scheduled and Ports; each tab keeps its own words. Escape clears it.
+- **Group by** category, kind or status (what needs a look first). The choice, and what is folded in each, are remembered.
+- **Failures say what went wrong** (`runner/src/core-error.ts`): the last Python, Node or PowerShell error with the last
+  file of ours in it; else the last line that reads like an error; else the exit code and that nothing was printed. Exit
+  codes that are Windows' own, time limits and a stopped runner come first: the log's last error is then an old one. The
+  end of the log is folded under it, and the same failure several times in a row is one entry with a count. A new kind of
+  error: add its extract to `core-error.test.ts` first.
+
+### v0.8.1 (Mon, 28 Dec 2026): Statistics opens at once
+
+- "Per runnable" averaged every resource sample of the period (10.4 million) at each look: 63 s, with the runner answering
+  nothing meanwhile. `usage_days` now keeps, for each run and day, the CPU sum and count and the memory peaks, written with
+  the samples; the section reads those (a few ms, the same figures for all 94 runnables).
+- The runs from before are filled in once after the update, one day of one run at a time, starting a minute after the runner
+  (`Store.fillUsage`; it goes on where it was after a stop). Until it ends, the CPU, RAM and GPU columns are incomplete.
+- The samples of one reading are written in one transaction. They are all kept, as before.
+
 ### Next (in order)
 
 1. **Install:** done (the operator ran the import on Sun 29 Nov 2026).

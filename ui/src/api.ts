@@ -13,8 +13,10 @@ export interface Trigger {
 export interface Run {
   id: number; runnable_id: number; trigger: string; started_at: string; ended_at: string | null; exit_code: number | null;
   outcome: Outcome; pid: number | null; log_path: string; log_bytes: number; cpu_ms: number | null; peak_mem: number | null;
-  note: string | null; name?: string; tail?: string[];
+  note: string | null; name?: string; tail?: string[]; core?: CoreError;
 }
+/** A failed run in one line (runner/src/core-error.ts). */
+export interface CoreError { type: string | null; message: string; file: string | null; line: number | null }
 export interface Runnable {
   id: number; name: string; description: string; project: string; category: string; kind: Kind; script: string;
   args: string; cwd: string; port: number | null; env: Record<string, string>; depends_on: number[];

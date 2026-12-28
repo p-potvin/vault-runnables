@@ -5,7 +5,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "re
 
 import { IconChevronRight } from "@vwsq/react";
 
-import { api, fmtBytes, fmtDuration, fmtShort, fmtWhen } from "../api";
+import { api, CoreError, fmtBytes, fmtDuration, fmtShort, fmtWhen } from "../api";
 
 const OUTCOMES = ["ok", "failed", "crashed", "timeout", "killed", "skipped"] as const;
 const FOLD_KEY = "rn.stats.collapsed";
@@ -15,6 +15,19 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** "2026-12-03" -> "03 Dec" (the axis) / "Thu, 03 Dec 2026" (the tooltip) */
 const dayShort = (d: string) => `${d.slice(8, 10)} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 const dayLong = (d: string) => `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]}, ${dayShort(d)} ${d.slice(0, 4)}`;
+
+/** What went wrong, then the place in our code. */
+const said = (c: CoreError) => `${c.type ? `${c.type}: ` : ""}${c.message}`;
+/** The same failure several times in a row (same runnable, same error) is one entry: the latest, and how many. */
+function grouped(items: any[]): Array<{ x: any; n: number; first: string }> {
+  const out: Array<{ x: any; n: number; first: string }> = [];
+  for (const x of items) {
+    const top = out[out.length - 1];
+    if (top && x.type === "run" && top.x.type === "run" && x.core && top.x.core && x.runnable_id === top.x.runnable_id
+      && x.outcome === top.x.outcome && said(x.core) === said(top.x.core)) { top.n++; top.first = x.started_at; } else out.push({ x, n: 1, first: x.started_at });
+  }
+  return out;
+}
 
 function useFolds(): [Set<string>, (k: string) => void] {
   const [folds, setFolds] = useState<Set<string>>(() => {
@@ -171,12 +184,15 @@ export function Statistics() {
 
       <Fold id="failures" title="Failures, crash loops and missed starts" folds={folds} toggle={toggle}
         meta={fail.length ? `${fail.length}${more ? "+" : ""} shown` : ""}>
-        {fail.map((x) => x.type === "event"
+        {grouped(fail).map(({ x, n, first }) => x.type === "event"
           ? <div key={`e${x.id}`} className="rn-fail"><b>{x.kind}</b> <span className="rn-mono">{fmtWhen(x.ts)}</span> {x.message}</div>
           : (
             <div key={`r${x.id}`} className="rn-fail">
               <b>{x.name}</b> {x.outcome}{x.exit_code !== null ? ` (exit ${x.exit_code})` : ""} <span className="rn-mono">{fmtWhen(x.started_at)}</span>
-              {x.tail?.length ? <pre className="rn-fail__tail">{x.tail.join("\n")}</pre> : null}
+              {n > 1 && <span className="rn-state rn-state--alert" title={`The first of these: ${fmtWhen(first)}`}>{n} times in a row</span>}
+              {x.core && <div className="rn-fail__core">{x.core.type && <span>{x.core.type}: </span>}{x.core.message}</div>}
+              {x.core?.file && <div className="rn-mono rn-dim" title={x.core.file}>{x.core.file.split(/[\\/]/).slice(-2).join("\\")}, line {x.core.line}</div>}
+              {x.tail?.length ? <details open={!x.core}><summary>End of the log</summary><pre className="rn-fail__tail">{x.tail.join("\n")}</pre></details> : null}
             </div>
           ))}
         {!fail.length && !more && <div className="rn-dim">Nothing failed.</div>}

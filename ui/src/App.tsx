@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button, Modal, Toasts, useToasts } from "@vwsq/react";
-import { IconBarChart, IconCalendar, IconClose, IconHistory, IconList, IconMaximize, IconMinimize, IconNetwork, IconPlus, IconRestore } from "@vwsq/react";
+import { IconBarChart, IconCalendar, IconClose, IconHistory, IconList, IconMaximize, IconMinimize, IconNetwork, IconPlus, IconRestore, IconSearch } from "@vwsq/react";
 
 import { Action, api, bridge, Runnable } from "./api";
 import { ArchivedDialog } from "./components/ArchivedDialog";
@@ -27,6 +27,14 @@ const TABS: Array<{ id: Tab; label: string; icon: JSX.Element }> = [
   { id: "statistics", label: "Statistics", icon: <IconBarChart size={14} /> },
 ];
 
+/** The title bar's filter box, for the tabs that have a list; each keeps its own words. */
+const FILTERS: Partial<Record<Tab, string>> = {
+  runnables: "Filter by name, project, category, port",
+  recent: "Filter by runnable, result, trigger, note, exit code",
+  scheduled: "Filter by runnable or schedule",
+  ports: "Filter by port, process, runnable, command",
+};
+
 export interface Editing { runnable: Runnable | null; focus?: "schedule" }
 
 export function App() {
@@ -37,6 +45,10 @@ export function App() {
   const [up, setUp] = useState<boolean | null>(null);
   const [maximized, setMaximized] = useState(true);
   const [selected, setSelected] = useState<number | null>(null);
+  const [run, setRun] = useState<number | null>(null);  // the run clicked in Recent: its row and its log
+  const pick = useCallback((id: number, runId: number | null = null) => { setSelected(id); setRun(runId); }, []);
+  const [filters, setFilters] = useState<Partial<Record<Tab, string>>>({});
+  const q = filters[tab] ?? "";
   const [editing, setEditing] = useState<Editing | null>(null);
   const [importing, setImporting] = useState(false);
   const { toasts, push, dismiss } = useToasts();
@@ -49,11 +61,11 @@ export function App() {
       bridge.on("window", (p) => setMaximized(p.maximized)),
       bridge.on("navigate", (t: Tab) => setTab(t)),
       bridge.on("create", () => setEditing({ runnable: null })),
-      bridge.on("select", (id: number) => { setTab("runnables"); setSelected(id); }),
+      bridge.on("select", (id: number) => { setTab("runnables"); pick(id); }),
       bridge.on("alert", (a) => push(a.message, a.kind === "missed" ? "warning" : "error")),
     ];
     return () => offs.forEach((f) => f());
-  }, [push]);
+  }, [push, pick]);
 
   // first run: offer the Windows-task import once, when the runner says nothing exists yet
   useEffect(() => {
@@ -106,6 +118,13 @@ export function App() {
           ))}
         </nav>
         <span className="rn-titlebar__spacer" />
+        {FILTERS[tab] && (
+          <label className="rn-search rn-search--bar"><IconSearch size={14} />
+            <input value={q} aria-label="Filter this tab" placeholder={FILTERS[tab]}
+              onChange={(e) => setFilters((f) => ({ ...f, [tab]: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === "Escape") setFilters((f) => ({ ...f, [tab]: "" })); }} />
+            {q && <button aria-label="Clear the filter" onClick={() => setFilters((f) => ({ ...f, [tab]: "" }))}><IconClose size={12} /></button>}</label>
+        )}
         {up === false && <span className="rn-pill rn-pill--alert">runner not reachable</span>}
         <Button size="sm" variant="primary" icon={<IconPlus size={14} />} onClick={() => setEditing({ runnable: null })}>New runnable</Button>
         <div className="rn-winbtns">
@@ -117,15 +136,15 @@ export function App() {
       </header>
 
       <main className="rn-main">
-        {tab === "runnables" && <Runnables state={state} selected={selected} onSelect={setSelected} onCommand={command}
+        {tab === "runnables" && <Runnables state={state} q={q} selected={selected} onSelect={pick} onCommand={command}
           onImport={() => setImporting(true)} onArchived={() => setArchived(true)} up={up} />}
-        {tab === "recent" && <Recent state={state} onSelect={(id) => setSelected(id)} onCommand={command} />}
-        {tab === "scheduled" && <Scheduled state={state} onSelect={(id) => setSelected(id)} />}
-        {tab === "ports" && <Ports />}
+        {tab === "recent" && <Recent state={state} q={q} selectedRun={run} onSelect={pick} onCommand={command} />}
+        {tab === "scheduled" && <Scheduled state={state} q={q} selected={selected} onSelect={pick} />}
+        {tab === "ports" && <Ports q={q} />}
         {tab === "statistics" && <Statistics />}
       </main>
 
-      <ConsolePanel runnable={selectedRunnable} onAct={act} />
+      <ConsolePanel runnable={selectedRunnable} run={run} onAct={act} />
 
       {editing && <RunnableModal editing={editing} all={state} onClose={() => setEditing(null)}
         onSaved={(id, msg) => { setEditing(null); setSelected(id); push(msg, "success"); }} />}
