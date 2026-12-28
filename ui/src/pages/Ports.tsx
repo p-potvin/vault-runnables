@@ -4,7 +4,7 @@
 // this PC or the tailnet. Mon 07 Dec 2026: one line per row, the header sorts (click) and resizes (drag an edge).
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Button, IconCopy, IconRefresh, IconSearch, Modal } from "@vwsq/react";
+import { Button, IconCopy, IconRefresh, Modal } from "@vwsq/react";
 
 import { api } from "../api";
 
@@ -26,9 +26,8 @@ function loadJson<T>(k: string, fallback: T): T {
   try { return { ...fallback, ...JSON.parse(localStorage.getItem(k) ?? "{}") }; } catch { return fallback; }
 }
 
-export function Ports() {
+export function Ports({ q }: { q: string }) {
   const [data, setData] = useState<Data | null>(null);
-  const [q, setQ] = useState("");
   const [tcpOnly, setTcpOnly] = useState(true);
   const [all, setAll] = useState(false);
   const [cmd, setCmd] = useState<Row | null>(null);
@@ -73,7 +72,6 @@ export function Ports() {
   return (
     <div className="rn-page">
       <div className="rn-toolbar">
-        <label className="rn-search"><IconSearch size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by port, process, runnable, command" /></label>
         <label className="rn-check"><input type="checkbox" checked={tcpOnly} onChange={(e) => setTcpOnly(e.target.checked)} />TCP only</label>
         <label className="rn-check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Show system and common programs</label>
         <span className="rn-toolbar__meta">{rows.length} shown{!all && data?.hidden ? ` · ${data.hidden} system hidden` : ""}</span>
