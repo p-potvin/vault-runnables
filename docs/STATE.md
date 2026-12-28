@@ -1,6 +1,6 @@
 # vault-runnables — state
 Owner: michael
-Last updated: Mon, 28 Dec 2026 (Claude, v0.8.1 and v0.9.0)
+Last updated: Mon, 28 Dec 2026 (Claude, v0.9.1)
 
 The design contract, version history and the ordered plan live in `docs/PLAN.md`; this page is the snapshot.
 
@@ -15,9 +15,9 @@ Clopeux-Desktop, in place of Windows scheduled tasks (operator, Sat 28 Nov 2026;
 - CI: `.github/workflows/ci.yml` (windows-latest): typecheck, runner tests, helper tests. The UI is not built in CI.
 
 ## In flight
-- **v0.8.1 and v0.9.0** (branch `claude/fast-statistics`): Statistics reads daily figures instead of every sample; selected
-  rows, one filter, group by, the core error of a failure (PLAN v0.8.1, v0.9.0). Once
-  merged: build on the PC and restart the runner; the old runs are filled in by themselves.
+- **v0.9.1** (branch `claude/tooltips`): the window's own tooltips (PLAN v0.9.1). Once merged: `npm run build:ui` on the PC
+  and reopen the window; the runner is not touched.
+- v0.8.1 and v0.9.0 are merged (#18), built and running on the PC since Mon 28 Dec 2026.
 - **v0.8.0** (branch `claude/server-logs`): the console shows a server's own log files (PLAN v0.8.0). Once merged: build on
   the PC, restart the runner, then set **Server log files** on the servers whose script writes its own log (about 20 of
   33: their console holds only the launcher's few lines).

@@ -272,3 +272,10 @@ button { font: inherit; color: inherit; }
 .rn-fail__core { font-weight: 600; overflow-wrap: anywhere; }
 .rn-fail__core span { color: var(--vwsq-coral-800); }
 .rn-fail summary { width: fit-content; cursor: pointer; color: var(--vwsq-warm-ink-dim); font-size: 12px; }
+
+/* the window's tooltip (tooltip.ts) */
+.rn-hint { position: fixed; z-index: 9500; left: 0; top: 0; max-width: min(460px, calc(100vw - 16px)); padding: 6px 10px; pointer-events: none;
+  font-size: 12.5px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; background: var(--vwsq-warm-ink); color: var(--vwsq-warm-raised);
+  border-radius: var(--vwsq-radius-control); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22); animation: rn-hint-in 120ms ease-out; }
+@keyframes rn-hint-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rn-hint { animation: none; } }

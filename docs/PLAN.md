@@ -172,6 +172,11 @@ console is headless, so the error was lost. No run started or ended in the 15 mi
   of the file (512 KB), then every 2 s what was added, and only while it is on screen. UTF-16 logs are read too.
 - The switch is greyed out with no file set: such a server's console is its log.
 
+### v0.9.1 (Mon, 28 Dec 2026): the window's own tooltips
+
+- `ui/src/tooltip.ts` draws them for every element with a `title` (write `title="…"` as always): the same as in the other
+  VaultWares apps, instead of Windows'. Only the window changes: `npm run build:ui` and reopen it, no runner restart.
+
 ### v0.9.0 (Mon, 28 Dec 2026): selected rows, one filter, group by, the core error
 
 - **Selected row** coloured in Recent (the run clicked, not every run of that runnable) and Scheduled. A run clicked in
